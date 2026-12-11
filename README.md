@@ -34,3 +34,11 @@ assets/logo.svg   Logo / favicon
 | TIFF | IFD0 tags, EXIF and GPS sub-IFDs, ICC, XMP, page count |
 
 Maker notes, IPTC and HEIC/AVIF aren't decoded. When they're present, PixelPeek says so instead of guessing. A page-level Content-Security-Policy (`connect-src 'none'`) prevents any network transmission.
+
+## License
+
+PixelPeek is free for personal and other non-commercial use under the [PolyForm Noncommercial License 1.0.0](LICENSE). Commercial use needs my permission: open a GitHub issue to ask.
+
+## Contributing
+
+Bug reports and ideas are welcome as issues. Pull requests aren't accepted at the moment.
