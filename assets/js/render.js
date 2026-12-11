@@ -1,0 +1,374 @@
+/*!
+ * PixelPeek – render.js
+ *
+ * Turns the models from view.js into page elements: cards, key/value rows,
+ * raw tag tables, the summary checklist, warnings and preview badges, plus
+ * copy buttons, the toast and screen reader announcements.
+ * Text from files is only ever set with textContent; innerHTML is used for
+ * the static, trusted icons below and nothing else.
+ *
+ * Global: PixelPeekRender (DOM, not loaded in Node).
+ */
+(function (global) {
+  'use strict';
+
+  const {
+    LARGE_FILE_SIZE, formatBytes, hasValue, summaryModel
+  } = global.PixelPeekView;
+
+  /* ------------------------------------------------------------------ *
+   * Icons (static, trusted markup)
+   * ------------------------------------------------------------------ */
+  const svg = (paths) =>
+    `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`;
+
+  const ICONS = {
+    copy: svg('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>'),
+    check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+    file: svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>'),
+    layers: svg('<path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/>'),
+    aperture: svg('<circle cx="12" cy="12" r="9"/><path d="M14.3 3.3L9 12.5M20.6 9.5H10M18 19l-5.3-9.2M9.7 20.7L15 11.5M3.4 14.5H14M6 5l5.3 9.2"/>'),
+    camera: svg('<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>'),
+    pin: svg('<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>'),
+    tag: svg('<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9z"/><circle cx="7.5" cy="7.5" r="1.5"/>'),
+    text: svg('<path d="M4 6h16M4 12h16M4 18h10"/>'),
+    summary: svg('<path d="M9 11l2 2 4-4"/><rect x="4" y="4" width="16" height="16" rx="3"/>'),
+    ok: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+    none: svg('<path d="M6 12h12"/>'),
+    warn: svg('<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.5v.01"/>'),
+    info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/>'),
+  };
+
+  /* ------------------------------------------------------------------ *
+   * DOM helpers
+   * ------------------------------------------------------------------ */
+  /** Build an element. Untrusted strings are only ever set via textContent. */
+  function h(tag, props, ...children) {
+    const node = document.createElement(tag);
+    if (props) {
+      for (const [k, v] of Object.entries(props)) {
+        if (v === null || v === undefined || v === false) continue;
+        if (k === 'class') node.className = v;
+        else if (k === 'text') node.textContent = v;
+        else if (k === 'icon') node.innerHTML = ICONS[v] || '';
+        else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2), v);
+        else node.setAttribute(k, v === true ? '' : String(v));
+      }
+    }
+    for (const child of children.flat(Infinity)) {
+      if (child === null || child === undefined || child === false) continue;
+      node.append(child instanceof Node ? child : String(child));
+    }
+    return node;
+  }
+
+  const $ = (sel) => document.querySelector(sel);
+  const els = {
+    summaryBody: $('#summary-body'),
+    warnings: $('#warnings'),
+    cards: $('#cards'),
+    previewBadges: $('#preview-badges'),
+    toast: $('#toast'),
+    live: $('#live-region'),
+  };
+
+  /* ------------------------------------------------------------------ *
+   * Feedback: toast and live region
+   * ------------------------------------------------------------------ */
+  let toastTimer = null;
+  function toast(message, tone = 'default') {
+    els.toast.textContent = message;
+    els.toast.dataset.tone = tone;
+    els.toast.classList.add('is-visible');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => els.toast.classList.remove('is-visible'), 2200);
+  }
+
+  function announce(message) {
+    els.live.textContent = '';
+    requestAnimationFrame(() => {
+      els.live.textContent = message;
+    });
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Clipboard
+   * ------------------------------------------------------------------ */
+  async function copyText(text) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (err) {
+      /* fall through to legacy path */
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch (err) {
+      ok = false;
+    }
+    ta.remove();
+    return ok;
+  }
+
+  function flashCopied(btn) {
+    btn.classList.add('is-copied');
+    btn.innerHTML = ICONS.check;
+    clearTimeout(btn._timer);
+    btn._timer = setTimeout(() => {
+      btn.classList.remove('is-copied');
+      btn.innerHTML = ICONS.copy;
+    }, 1500);
+  }
+
+  function copyButton(label, value) {
+    const btn = h('button', {
+      type: 'button',
+      class: 'icon-btn copy-btn',
+      'aria-label': `Copy ${label}`,
+      title: 'Copy value',
+      icon: 'copy',
+    });
+    btn.addEventListener('click', async () => {
+      const ok = await copyText(value);
+      if (ok) {
+        flashCopied(btn);
+        toast(`Copied ${label}`);
+        announce(`${label} copied to clipboard`);
+      } else {
+        toast('Copy failed – your browser blocked clipboard access', 'error');
+      }
+    });
+    return btn;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Card building blocks
+   * ------------------------------------------------------------------ */
+  function card({ id, title, icon, subtitle, badge, wide, children }) {
+    return h(
+      'article',
+      { class: `card${wide ? ' card-wide' : ''}`, id, 'aria-labelledby': `${id}-title` },
+      h(
+        'header',
+        { class: 'card-header' },
+        h('span', { class: 'card-icon', icon }),
+        h('div', { class: 'card-heading' }, h('h3', { id: `${id}-title`, text: title }), subtitle && h('p', { class: 'card-subtitle', text: subtitle })),
+        badge && h('span', { class: `badge badge-${badge.tone || 'neutral'}`, text: badge.text }),
+      ),
+      children,
+    );
+  }
+
+
+  function kvRow({ label, value, empty, swatch, mono = true }) {
+    const present = hasValue(value);
+    const text = present ? String(value) : empty || 'Not available';
+    return h(
+      'div',
+      { class: 'kv-row' },
+      h('dt', { text: label }),
+      h(
+        'dd',
+        { class: present ? (mono ? 'mono' : '') : 'na' },
+        swatch && h('span', { class: 'swatch', style: `background:${swatch}`, 'aria-hidden': 'true' }),
+        h('span', { class: 'kv-value', text }),
+      ),
+      present ? copyButton(label, text) : h('span', { class: 'copy-spacer', 'aria-hidden': 'true' }),
+    );
+  }
+
+  const kvList = (rows) => h('dl', { class: 'kv' }, rows.map(kvRow));
+
+  function emptyState(title, body) {
+    return h('div', { class: 'empty-state' }, h('span', { class: 'empty-icon', icon: 'info' }), h('div', {}, h('p', { class: 'empty-title', text: title }), h('p', { class: 'empty-body', text: body })));
+  }
+
+  function notice(tone, text) {
+    return h('div', { class: `notice notice-${tone}`, role: tone === 'warn' ? 'note' : null }, h('span', { class: 'notice-icon', icon: tone === 'warn' ? 'warn' : 'info' }), h('p', { text }));
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Rendering
+   * ------------------------------------------------------------------ */
+  function renderSummary(file, result, model) {
+    const { headline, items } = summaryModel(file, result, model);
+
+    els.summaryBody.replaceChildren(
+      h('p', { class: 'summary-headline mono', text: headline }),
+      h(
+        'ul',
+        { class: 'checklist' },
+        items.map((it) =>
+          h(
+            'li',
+            { class: `check check-${it.status}` },
+            h('span', { class: 'check-icon', icon: it.status === 'ok' ? 'ok' : it.status === 'warn' ? 'warn' : 'none' }),
+            h('span', { class: 'check-label', text: it.label }),
+            h('span', { class: 'check-detail', text: it.detail }),
+          ),
+        ),
+      ),
+    );
+  }
+
+  function rawTagsDetails(exif) {
+    return h(
+      'details',
+      { class: 'raw-tags' },
+      h('summary', {}, h('span', { text: `Show all ${exif.tagCount} raw tags` })),
+      exif.groups.map((g) =>
+        h(
+          'div',
+          { class: 'raw-group' },
+          h('h4', { text: `${g.name} · ${g.tags.length}` }),
+          h(
+            'div',
+            { class: 'table-scroll' },
+            h(
+              'table',
+              { class: 'raw-table' },
+              h('thead', {}, h('tr', {}, h('th', { scope: 'col', text: 'Tag' }), h('th', { scope: 'col', text: 'Value' }), h('th', { scope: 'col' }, h('span', { class: 'visually-hidden', text: 'Copy' })))),
+              h(
+                'tbody',
+                {},
+                g.tags.map((t) =>
+                  h(
+                    'tr',
+                    {},
+                    h('th', { scope: 'row' }, h('span', { class: 'tag-name', text: t.name }), h('span', { class: 'tag-id mono', text: t.id })),
+                    h('td', { class: 'mono', text: t.value }),
+                    h('td', { class: 'td-copy' }, copyButton(t.name, t.value)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  function renderCards(file, result, model, pixels) {
+    const cards = [];
+
+    cards.push(card({ id: 'card-basic', title: 'Basic information', icon: 'file', subtitle: 'File and image properties', children: kvList(model.basic) }));
+
+    const extraChildren = [kvList(model.additional)];
+    if (model.analysis) {
+      extraChildren.push(
+        h('div', { class: 'subsection' }, h('h4', { class: 'subsection-title', text: 'Pixel analysis' }), h('p', { class: 'subsection-note', text: `Computed with the Canvas API from a ${pixels.sampleSize} sample${result.animation ? ' of the first frame' : ''}.` })),
+        kvList(model.analysis),
+      );
+    }
+    cards.push(card({ id: 'card-encoding', title: 'File type & encoding', icon: 'layers', subtitle: 'Read directly from the file headers', children: extraChildren }));
+
+    // EXIF
+    let exifChildren;
+    if (result.exif) {
+      const rows = model.exifVisible.slice();
+      if (!model.hasCamera) {
+        rows.unshift(
+          { label: 'Camera manufacturer', value: null, empty: 'Not recorded' },
+          { label: 'Camera model', value: null, empty: 'Not recorded' },
+          { label: 'Lens model', value: null, empty: 'Not recorded' },
+        );
+      }
+      if (!result.gps) rows.push({ label: 'GPS coordinates', value: null, empty: 'Not present' });
+      exifChildren = [kvList(rows)];
+      if (result.exif.tagCount) exifChildren.push(rawTagsDetails(result.exif));
+    } else {
+      exifChildren = [
+        emptyState(
+          'No EXIF metadata found',
+          'Camera, exposure, capture date and GPS details are unavailable for this file. Many apps, social networks, messaging services and editors strip EXIF data on export or upload, and screenshots or generated graphics usually never had any.',
+        ),
+      ];
+    }
+    cards.push(
+      card({
+        id: 'card-exif',
+        title: 'EXIF metadata',
+        icon: 'aperture',
+        subtitle: result.kind === 'tiff' ? 'TIFF / EXIF tags' : 'Capture and processing details',
+        badge: result.exif ? { tone: 'accent', text: `${result.exif.tagCount} tags` } : { tone: 'neutral', text: 'Not found' },
+        wide: true,
+        children: exifChildren,
+      }),
+    );
+
+    if (model.hasCamera) {
+      cards.push(card({ id: 'card-camera', title: 'Camera information', icon: 'camera', subtitle: 'Device and lens', children: kvList(model.camera.filter((r) => hasValue(r.value) || ['make', 'model', 'lensModel'].includes(r.key))) }));
+    }
+
+    if (model.gps) {
+      cards.push(
+        card({
+          id: 'card-gps',
+          title: 'GPS information',
+          icon: 'pin',
+          subtitle: 'Location embedded in the file',
+          badge: result.gps.coordinates ? { tone: 'warn', text: 'Location data' } : null,
+          children: [
+            result.gps.coordinates ? notice('warn', 'This image reveals where it was taken. Consider removing location data before sharing it publicly. Coordinates are shown here only – they are never sent anywhere.') : null,
+            kvList(model.gps),
+          ],
+        }),
+      );
+    }
+
+    if (result.xmp) {
+      cards.push(
+        card({
+          id: 'card-xmp',
+          title: 'XMP metadata',
+          icon: 'tag',
+          subtitle: `Selected fields · ${formatBytes(result.xmp.size)} packet`,
+          children: result.xmp.fields.length
+            ? kvList(result.xmp.fields.map((f) => ({ label: f.label, value: f.value })))
+            : emptyState('No common fields recognized', 'An XMP packet is present, but it does not contain any of the common fields PixelPeek reads (creator tool, dates, title, creator, rights…).'),
+        }),
+      );
+    }
+
+    if (result.text.length) {
+      cards.push(
+        card({
+          id: 'card-text',
+          title: 'Embedded text',
+          icon: 'text',
+          subtitle: result.kind === 'png' ? 'PNG text chunks' : 'Comments stored in the file',
+          children: kvList(result.text.map((t) => ({ label: t.key, value: t.value }))),
+        }),
+      );
+    }
+
+    els.cards.replaceChildren(...cards);
+  }
+
+  function renderPreviewBadges(result, model, file) {
+    const badges = [result.format, model.w && model.h ? `${model.w} × ${model.h}` : null, formatBytes(file.size)].filter(Boolean);
+    els.previewBadges.replaceChildren(...badges.map((b) => h('span', { class: 'pill', text: b })));
+  }
+
+  function renderWarnings(result, file) {
+    const list = result.warnings.slice();
+    if (file.size > LARGE_FILE_SIZE) list.unshift(`Large file (${formatBytes(file.size)}). Everything was still processed locally.`);
+    els.warnings.replaceChildren(...list.map((w) => notice('warn', w)));
+    els.warnings.hidden = list.length === 0;
+  }
+
+  global.PixelPeekRender = {
+    ICONS, h, toast, announce, copyText, flashCopied, copyButton, card, kvRow, kvList, emptyState, notice,
+    renderSummary, rawTagsDetails, renderCards, renderPreviewBadges, renderWarnings,
+  };
+})(window);
