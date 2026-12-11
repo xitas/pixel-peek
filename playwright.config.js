@@ -1,0 +1,35 @@
+// @ts-check
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { defineConfig } = require('@playwright/test');
+
+const PORT = 4173;
+const FILE_URL = pathToFileURL(path.join(__dirname, 'index.html')).href;
+const SERVER_URL = `http://127.0.0.1:${PORT}/pixel-peek/`;
+
+module.exports = defineConfig({
+  testDir: 'tests/browser',
+  outputDir: 'test-results',
+  fullyParallel: true,
+  forbidOnly: !!process.env.CI,
+  retries: 0,
+  reporter: process.env.CI ? 'line' : 'list',
+  timeout: 30000,
+  use: {
+    locale: 'en-US',
+    timezoneId: 'UTC',
+    reducedMotion: 'reduce',
+    trace: 'retain-on-failure',
+  },
+  projects: [
+    { name: 'chromium-file', use: { browserName: 'chromium', appUrl: FILE_URL } },
+    { name: 'chromium-server', use: { browserName: 'chromium', appUrl: SERVER_URL } },
+    { name: 'firefox-file', use: { browserName: 'firefox', appUrl: FILE_URL } },
+    { name: 'firefox-server', use: { browserName: 'firefox', appUrl: SERVER_URL } },
+  ],
+  webServer: {
+    command: `node tools/serve.js ${PORT}`,
+    url: SERVER_URL,
+    reuseExistingServer: !process.env.CI,
+  },
+});

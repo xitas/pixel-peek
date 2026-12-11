@@ -5,6 +5,11 @@
   "license": "SEE LICENSE IN LICENSE",
   "scripts": {
     "test": "node --test --test-reporter=spec \"tests/unit/**/*.test.js\"",
-    "test:slow": "node --test --test-reporter=spec \"tests/slow/**/*.test.js\""
+    "test:slow": "node --test --test-reporter=spec \"tests/slow/**/*.test.js\"",
+    "test:browser": "playwright test",
+    "test:browser:chromium": "playwright test --project=chromium-file --project=chromium-server"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0"
   }
 }

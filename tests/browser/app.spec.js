@@ -1,0 +1,122 @@
+// @ts-check
+'use strict';
+const fs = require('node:fs');
+const { test, expect, samplePng, payload } = require('./fixtures.js');
+
+/** @type {string[]} */
+let dialogs = [];
+
+test.beforeEach(async ({ page, appUrl }) => {
+  // The app must never use alert, confirm or prompt.
+  dialogs = [];
+  page.on('dialog', (d) => {
+    dialogs.push(`${d.type()}: ${d.message()}`);
+    d.dismiss().catch(() => {});
+  });
+  await page.goto(appUrl);
+});
+
+test.afterEach(() => {
+  expect(dialogs).toEqual([]);
+});
+
+test('inspects an uploaded image, previews it and exports JSON', async ({ page }) => {
+  await page.setInputFiles('#file-input', payload('holiday.png', samplePng()));
+
+  await expect(page.locator('#results')).toBeVisible();
+  await expect(page.locator('#upload-section')).toBeHidden();
+  await expect(page.locator('#results-title')).toHaveText('holiday.png');
+  await expect(page.locator('#results-title')).toBeFocused();
+
+  // Preview decoded and sampled with the canvas.
+  await expect(page.locator('#preview-img')).toHaveJSProperty('naturalWidth', 12);
+  await expect(page.locator('#card-encoding')).toContainText('Pixel analysis');
+
+  for (const id of ['#card-basic', '#card-exif', '#card-camera', '#card-gps', '#card-xmp', '#card-text']) {
+    await expect(page.locator(id)).toBeVisible();
+  }
+  await expect(page.locator('#card-gps .notice-warn')).toBeVisible();
+  // Text from the file is shown as text, never parsed as HTML.
+  await expect(page.locator('#card-text')).toContainText('<img src=x onerror=alert(1)>');
+  await expect(page.locator('#card-text img')).toHaveCount(0);
+
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#download-json-btn')]);
+  expect(download.suggestedFilename()).toBe('holiday-metadata.json');
+  const json = JSON.parse(fs.readFileSync(/** @type {string} */ (await download.path()), 'utf8'));
+  expect(json.image).toMatchObject({ format: 'PNG', width: 12, height: 8 });
+  expect(json.camera.make).toBe('TestCam');
+  expect(json.gps.latitude).toBeCloseTo(48.858, 3);
+  expect(json.pixelAnalysis.sampledAt).toBe('12 × 8 px');
+
+  await page.click('#remove-btn');
+  await expect(page.locator('#upload-section')).toBeVisible();
+  await expect(page.locator('#results')).toBeHidden();
+  await expect(page.locator('#browse-btn')).toBeFocused();
+});
+
+test('accepts a file dropped anywhere on the page', async ({ page }) => {
+  const b64 = Buffer.from(samplePng()).toString('base64');
+  const dataTransfer = await page.evaluateHandle((data) => {
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+    const dt = new DataTransfer();
+    dt.items.add(new File([bytes], 'dropped.png', { type: 'image/png' }));
+    return dt;
+  }, b64);
+
+  await page.dispatchEvent('footer', 'dragenter', { dataTransfer });
+  await expect(page.locator('#drag-overlay')).toBeVisible();
+  await page.dispatchEvent('footer', 'drop', { dataTransfer });
+  await expect(page.locator('#drag-overlay')).toBeHidden();
+  await expect(page.locator('#results-title')).toHaveText('dropped.png');
+});
+
+test('explains rejected and unsupported files', async ({ page }) => {
+  await page.setInputFiles('#file-input', payload('notes.txt', 'hello', 'text/plain'));
+  await expect(page.locator('#upload-error')).toBeVisible();
+  await expect(page.locator('#upload-error-text')).toContainText("isn't a supported format");
+
+  await page.setInputFiles('#file-input', payload('photo.png', Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypheic0000mif1heic')])));
+  await expect(page.locator('#upload-error-text')).toHaveText("HEIC/HEIF files aren't supported. PixelPeek can read JPEG, PNG, WebP, GIF and TIFF images.");
+  await expect(page.locator('#results')).toBeHidden();
+
+  await page.click('#error-dismiss');
+  await expect(page.locator('#upload-error')).toBeHidden();
+});
+
+test('works with the keyboard only', async ({ page }) => {
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.skip-link')).toBeFocused();
+  for (let i = 0; i < 5; i++) {
+    if (await page.locator('#browse-btn').evaluate((el) => el === document.activeElement)) break;
+    await page.keyboard.press('Tab');
+  }
+  await expect(page.locator('#browse-btn')).toBeFocused();
+
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Enter')]);
+  await chooser.setFiles(payload('keys.png', samplePng()));
+  await expect(page.locator('#results-title')).toBeFocused();
+
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#replace-btn')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#remove-btn')).toBeFocused();
+
+  const details = page.locator('#card-exif details.raw-tags');
+  await details.locator('summary').focus();
+  await page.keyboard.press('Enter');
+  await expect(details).toHaveAttribute('open', '');
+
+  await page.locator('#remove-btn').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#browse-btn')).toBeFocused();
+});
+
+test('fits a 390 px phone screen without horizontal scrolling', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(await overflow()).toBe(0);
+  await page.setInputFiles('#file-input', payload('a-very-long-file-name-without-any-spaces-at-all-to-wrap.png', samplePng()));
+  await expect(page.locator('#results')).toBeVisible();
+  await page.locator('details.raw-tags').evaluateAll((els) => els.forEach((d) => d.setAttribute('open', '')));
+  expect(await overflow()).toBe(0);
+});
