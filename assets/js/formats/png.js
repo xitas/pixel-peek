@@ -1,0 +1,218 @@
+/*!
+ * PixelPeek – png.js
+ *
+ * PNG chunk walk: IHDR, palette, transparency, color chunks, iCCP, eXIf,
+ * APNG and text chunks (tEXt, zTXt, iTXt, incl. XMP and raw profiles).
+ *
+ * Pure: bytes in, data out. No DOM, no network access, nothing is persisted.
+ * Global: PixelPeekPng (also module.exports in Node).
+ */
+(function (global) {
+  'use strict';
+
+  const {
+    utf8, latin1, ascii, cleanText, truncate, round, pad2, indexOfByte, inflate
+  } = global.PixelPeekBytes || require('../bytes.js');
+  const { tiffFromBytes } = global.PixelPeekTiff || require('../tiff.js');
+  const { parseIcc } = global.PixelPeekIcc || require('../icc.js');
+
+  /* ================================================================== *
+   * PNG
+   * ================================================================== */
+
+  const PNG_COLOR_TYPES = {
+    0: ['Grayscale', 1], 2: ['Truecolor (RGB)', 3], 3: ['Indexed color', 1],
+    4: ['Grayscale + alpha', 2], 6: ['Truecolor + alpha (RGBA)', 4],
+  };
+  const SRGB_INTENTS = ['Perceptual', 'Relative colorimetric', 'Saturation', 'Absolute colorimetric'];
+
+  function decodeRawProfile(text) {
+    // ImageMagick-style "Raw profile type …" text: "\n<type>\n<size>\n<hex…>"
+    const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+    if (lines.length < 3) return null;
+    const hex = lines.slice(2).join('').replace(/[^0-9a-f]/gi, '');
+    if (hex.length < 16) return null;
+    const out = new Uint8Array(hex.length >> 1);
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+    return out;
+  }
+
+  async function handlePngText(key, value, out) {
+    if (key === 'XML:com.adobe.xmp') {
+      out.xmpString = out.xmpString || value;
+      return;
+    }
+    const raw = key.match(/^Raw profile type (exif|APP1|xmp)$/i);
+    if (raw) {
+      const data = decodeRawProfile(value);
+      if (data) {
+        if (/xmp/i.test(raw[1])) out.xmpString = out.xmpString || utf8.decode(data);
+        else if (!out.tiff) tiffFromBytes(data, out, 'An embedded EXIF profile');
+      }
+      return;
+    }
+    if (/^Raw profile type/i.test(key)) {
+      out.text.push({ key, value: '(hex-encoded profile, not decoded)' });
+      return;
+    }
+    const clean = cleanText(value);
+    if (clean) out.text.push({ key: key || '(no keyword)', value: truncate(clean) });
+  }
+
+  async function parsePng(buffer, bytes, out) {
+    const view = new DataView(buffer);
+    const len = bytes.length;
+    const chunkOrder = [];
+    let off = 8;
+    let ihdr = null;
+    let paletteEntries = 0;
+    let hasTrns = false;
+    let idatCount = 0;
+    let sawEnd = false;
+
+    while (off + 12 <= len) {
+      const cLen = view.getUint32(off);
+      const type = ascii(bytes, off + 4, 4);
+      const d = off + 8;
+      if (d + cLen + 4 > len) {
+        out.warnings.push(`The PNG file appears truncated inside the "${type}" chunk.`);
+        break;
+      }
+      const last = chunkOrder[chunkOrder.length - 1];
+      if (last && last.type === type) last.count++;
+      else chunkOrder.push({ type, count: 1 });
+
+      const data = bytes.subarray(d, d + cLen);
+      switch (type) {
+        case 'IHDR':
+          if (cLen >= 13) {
+            ihdr = {
+              width: view.getUint32(d), height: view.getUint32(d + 4), bitDepth: bytes[d + 8],
+              colorType: bytes[d + 9], interlace: bytes[d + 12],
+            };
+          }
+          break;
+        case 'PLTE': paletteEntries = Math.floor(cLen / 3); break;
+        case 'tRNS': hasTrns = true; break;
+        case 'IDAT': idatCount++; break;
+        case 'gAMA':
+          if (cLen >= 4) out.encoding.push(['Gamma (gAMA)', String(round(view.getUint32(d) / 100000, 5))]);
+          break;
+        case 'sRGB':
+          out.encoding.push(['sRGB rendering intent', SRGB_INTENTS[bytes[d]] || `Unknown (${bytes[d]})`]);
+          out.icc = out.icc || { description: 'sRGB (sRGB chunk)', colorSpace: 'RGB', version: null };
+          break;
+        case 'cHRM': out.encoding.push(['Chromaticities (cHRM)', 'Present']); break;
+        case 'cICP':
+          if (cLen >= 4) out.encoding.push(['Coding-independent code points (cICP)', `Primaries ${bytes[d]}, transfer ${bytes[d + 1]}, matrix ${bytes[d + 2]}`]);
+          break;
+        case 'iCCP': {
+          const nul = indexOfByte(data, 0, 0, Math.min(80, data.length));
+          if (nul > 0) {
+            const name = cleanText(latin1.decode(data.subarray(0, nul)));
+            const inflated = await inflate(data.subarray(nul + 2));
+            const parsed = inflated ? parseIcc(inflated) : null;
+            out.icc = parsed ? { ...parsed, description: parsed.description || name } : { description: name || null };
+          }
+          break;
+        }
+        case 'pHYs':
+          if (cLen >= 9 && bytes[d + 8] === 1) {
+            const x = Math.round(view.getUint32(d) * 0.0254);
+            const y = Math.round(view.getUint32(d + 4) * 0.0254);
+            out.pngResolution = x === y ? `${x} dpi` : `${x} × ${y} dpi`;
+          } else if (cLen >= 9) {
+            out.encoding.push(['Pixel aspect (pHYs)', `${view.getUint32(d)}:${view.getUint32(d + 4)}`]);
+          }
+          break;
+        case 'tIME':
+          if (cLen >= 7) {
+            const y = view.getUint16(d);
+            out.encoding.push(['Last modified (tIME)', `${y}-${pad2(bytes[d + 2])}-${pad2(bytes[d + 3])} ${pad2(bytes[d + 4])}:${pad2(bytes[d + 5])}:${pad2(bytes[d + 6])} UTC`]);
+          }
+          break;
+        case 'acTL':
+          if (cLen >= 8) {
+            const plays = view.getUint32(d + 4);
+            out.animation = { frames: view.getUint32(d), loop: plays === 0 ? 'Infinite' : `${plays} time${plays === 1 ? '' : 's'}`, type: 'APNG' };
+          }
+          break;
+        case 'eXIf':
+          if (!out.tiff) tiffFromBytes(data, out, 'The eXIf chunk');
+          break;
+        case 'tEXt': {
+          const nul = indexOfByte(data, 0, 0, data.length);
+          if (nul >= 0) await handlePngText(latin1.decode(data.subarray(0, nul)), latin1.decode(data.subarray(nul + 1)), out);
+          break;
+        }
+        case 'zTXt': {
+          const nul = indexOfByte(data, 0, 0, data.length);
+          if (nul >= 0) {
+            const key = latin1.decode(data.subarray(0, nul));
+            const inflated = await inflate(data.subarray(nul + 2));
+            if (inflated) await handlePngText(key, latin1.decode(inflated), out);
+            else out.text.push({ key, value: '(compressed text could not be decoded in this browser)' });
+          }
+          break;
+        }
+        case 'iTXt': {
+          const nul = indexOfByte(data, 0, 0, data.length);
+          if (nul < 0) break;
+          const key = latin1.decode(data.subarray(0, nul));
+          const compressed = data[nul + 1] === 1;
+          const langEnd = indexOfByte(data, 0, nul + 3, data.length);
+          if (langEnd < 0) break;
+          const transEnd = indexOfByte(data, 0, langEnd + 1, data.length);
+          if (transEnd < 0) break;
+          let body = data.subarray(transEnd + 1);
+          if (compressed) {
+            const inflated = await inflate(body);
+            if (!inflated) {
+              out.text.push({ key, value: '(compressed text could not be decoded in this browser)' });
+              break;
+            }
+            body = inflated;
+          }
+          await handlePngText(key, utf8.decode(body), out);
+          break;
+        }
+        case 'IEND': sawEnd = true; break;
+        default: break;
+      }
+      if (sawEnd) break;
+      off = d + cLen + 4;
+    }
+
+    if (!ihdr) throw new Error('missing IHDR header chunk');
+    out.width = ihdr.width;
+    out.height = ihdr.height;
+    const [ctName, channels] = PNG_COLOR_TYPES[ihdr.colorType] || [`Unknown (${ihdr.colorType})`, 1];
+    out.colorModel = ctName;
+    out.alpha = ihdr.colorType === 4 || ihdr.colorType === 6 || hasTrns;
+    out.alphaDetail = ihdr.colorType === 4 || ihdr.colorType === 6 ? 'Yes (alpha channel)' : hasTrns ? 'Yes (tRNS transparency)' : 'No';
+    out.bitsPerPixel = ihdr.bitDepth * channels;
+    if (ihdr.colorType === 3) {
+      out.colorDepth = `${ihdr.bitDepth}-bit indexed (${paletteEntries || 2 ** ihdr.bitDepth}-color palette)`;
+    } else if (channels === 1) {
+      out.colorDepth = `${ihdr.bitDepth}-bit grayscale`;
+    } else {
+      out.colorDepth = `${ihdr.bitDepth * channels}-bit (${ihdr.bitDepth} bits × ${channels} channels)`;
+    }
+    out.encoding.unshift(
+      ['Color type', `${ctName} (type ${ihdr.colorType})`],
+      ['Bit depth', `${ihdr.bitDepth} bits per sample`],
+      ['Compression', 'Deflate (zlib)'],
+      ['Interlace', ihdr.interlace === 1 ? 'Adam7 (interlaced)' : 'None'],
+    );
+    if (ihdr.colorType === 3) out.encoding.push(['Palette (PLTE)', `${paletteEntries} colors`]);
+    out.encoding.push(['Image data', `${idatCount} IDAT chunk${idatCount === 1 ? '' : 's'}`]);
+    out.encoding.push(['Chunk layout', chunkOrder.map((c) => (c.count > 1 ? `${c.type} ×${c.count}` : c.type)).join(', ')]);
+  }
+
+  const api = {
+    parse: parsePng, PNG_COLOR_TYPES, decodeRawProfile,
+  };
+
+  global.PixelPeekPng = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);

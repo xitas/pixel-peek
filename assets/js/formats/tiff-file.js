@@ -1,0 +1,70 @@
+/*!
+ * PixelPeek – tiff-file.js
+ *
+ * Image properties of a TIFF file (its tags are read by tiff.js).
+ *
+ * Pure: bytes in, data out. No DOM, no network access, nothing is persisted.
+ * Global: PixelPeekTiffFile (also module.exports in Node).
+ */
+(function (global) {
+  'use strict';
+
+  const { utf8, num } = global.PixelPeekBytes || require('../bytes.js');
+  const { getTag, parseTiff } = global.PixelPeekTiff || require('../tiff.js');
+  const { TIFF_COMPRESSION, ENUMS } = global.PixelPeekExif || require('../exif.js');
+  const { parseIcc } = global.PixelPeekIcc || require('../icc.js');
+
+  /* ================================================================== *
+   * TIFF
+   * ================================================================== */
+
+  async function parseTiffFile(buffer, bytes, out) {
+    const tiff = parseTiff(buffer, 0, bytes.length);
+    out.tiff = tiff;
+    const t = (tag) => getTag(tiff.ifd0, tag);
+    out.width = num(t(0x0100));
+    out.height = num(t(0x0101));
+    const bps = t(0x0102);
+    const bitsArr = Array.isArray(bps) ? bps : bps != null ? [bps] : [1];
+    const spp = num(t(0x0115)) || bitsArr.length || 1;
+    const bitsPer = bitsArr[0] || 1;
+    const total = Array.isArray(bps) ? bps.reduce((a, b) => a + b, 0) : bitsPer * spp;
+    const photometric = num(t(0x0106));
+    const extra = t(0x0152);
+    const extraArr = extra == null ? [] : Array.isArray(extra) ? extra : [extra];
+
+    out.colorModel = photometric != null ? ENUMS.PhotometricInterpretation[photometric] || `Photometric ${photometric}` : null;
+    out.bitsPerPixel = total;
+    out.colorDepth = spp === 1 ? `${bitsPer}-bit ${photometric === 3 ? 'indexed' : 'grayscale'}` : `${total}-bit (${bitsPer} bits × ${spp} channels)`;
+    out.alpha = extraArr.some((v) => v === 1 || v === 2);
+    out.alphaDetail = out.alpha ? `Yes (${ENUMS.ExtraSamples[extraArr.find((v) => v === 1 || v === 2)]})` : extraArr.length ? 'Extra samples (unspecified)' : 'No';
+
+    out.encoding.push(['Byte order', tiff.littleEndian ? 'Little-endian (Intel, "II")' : 'Big-endian (Motorola, "MM")']);
+    const comp = num(t(0x0103));
+    out.encoding.push(['Compression', comp != null ? TIFF_COMPRESSION[comp] || `Unknown (${comp})` : 'Uncompressed (default)']);
+    if (photometric != null) out.encoding.push(['Photometric interpretation', out.colorModel]);
+    out.encoding.push(['Samples per pixel', String(spp)]);
+    const planar = num(t(0x011c));
+    if (planar) out.encoding.push(['Planar configuration', ENUMS.PlanarConfiguration[planar] || String(planar)]);
+    const sf = num(t(0x0153));
+    if (sf) out.encoding.push(['Sample format', ENUMS.SampleFormat[sf] || String(sf)]);
+    const pred = num(t(0x013d));
+    if (pred) out.encoding.push(['Predictor', ENUMS.Predictor[pred] || String(pred)]);
+    if (t(0x0142) != null) out.encoding.push(['Layout', `Tiled (${num(t(0x0142))} × ${num(t(0x0143))})`]);
+    else out.encoding.push(['Layout', 'Strips']);
+    out.encoding.push(['Image directories (pages)', String(tiff.directoryCount)]);
+    if (getTag(tiff.ifd0, 0x83bb) != null) out.encoding.push(['IPTC-NAA', 'Present (not decoded)']);
+
+    const icc = t(0x8773);
+    if (icc instanceof Uint8Array) out.icc = parseIcc(icc) || { description: null };
+    const xmp = t(0x02bc);
+    if (xmp instanceof Uint8Array) out.xmpString = utf8.decode(xmp);
+  }
+
+  const api = {
+    parse: parseTiffFile,
+  };
+
+  global.PixelPeekTiffFile = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);

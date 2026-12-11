@@ -1,0 +1,202 @@
+/*!
+ * PixelPeek – jpeg.js
+ *
+ * JPEG marker walk: frame header, quantization (quality estimate), JFIF,
+ * EXIF, XMP, ICC (multi-segment), Adobe, MPF, IPTC and comments.
+ *
+ * Pure: bytes in, data out. No DOM, no network access, nothing is persisted.
+ * Global: PixelPeekJpeg (also module.exports in Node).
+ */
+(function (global) {
+  'use strict';
+
+  const { utf8, ascii, cleanText, truncate, round, pad2 } = global.PixelPeekBytes || require('../bytes.js');
+  const { parseTiff } = global.PixelPeekTiff || require('../tiff.js');
+  const { parseIcc } = global.PixelPeekIcc || require('../icc.js');
+
+  /* ================================================================== *
+   * JPEG
+   * ================================================================== */
+
+  const JPEG_SOF = {
+    0xc0: 'Baseline DCT, Huffman coding', 0xc1: 'Extended sequential DCT, Huffman coding',
+    0xc2: 'Progressive DCT, Huffman coding', 0xc3: 'Lossless, Huffman coding',
+    0xc5: 'Differential sequential DCT, Huffman', 0xc6: 'Differential progressive DCT, Huffman',
+    0xc7: 'Differential lossless, Huffman', 0xc9: 'Extended sequential DCT, arithmetic coding',
+    0xca: 'Progressive DCT, arithmetic coding', 0xcb: 'Lossless, arithmetic coding',
+    0xcd: 'Differential sequential DCT, arithmetic', 0xce: 'Differential progressive DCT, arithmetic',
+    0xcf: 'Differential lossless, arithmetic',
+  };
+
+  // IJG reference luminance quantization table (order is irrelevant: only the sum is used).
+  const STD_LUMA_SUM = [
+    16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55, 14, 13, 16, 24, 40, 57, 69, 56,
+    14, 17, 22, 29, 51, 87, 80, 62, 18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81, 104, 113, 92,
+    49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99,
+  ].reduce((a, b) => a + b, 0);
+
+  function chromaSubsampling(components) {
+    if (components.length !== 3) return null;
+    const [y, cb, cr] = components;
+    if (cb.h !== cr.h || cb.v !== cr.v || !cb.h || !cb.v) return 'Non-standard';
+    const key = `${y.h / cb.h}x${y.v / cb.v}`;
+    return {
+      '1x1': '4:4:4 (no subsampling)', '2x1': '4:2:2', '2x2': '4:2:0', '1x2': '4:4:0',
+      '4x1': '4:1:1', '4x2': '4:1:0',
+    }[key] || `Non-standard (${y.h}×${y.v}, ${cb.h}×${cb.v})`;
+  }
+
+  async function parseJpeg(buffer, bytes, out) {
+    const view = new DataView(buffer);
+    const len = bytes.length;
+    const icc = [];
+    let off = 2;
+    let sof = null;
+    let jfif = null;
+    let adobeTransform = null;
+    let lumaQuantSum = null;
+    let hasMpf = false;
+    let hasIptc = false;
+
+    while (off + 4 <= len) {
+      if (bytes[off] !== 0xff) {
+        out.warnings.push('Unexpected data in the JPEG marker stream; stopped reading headers early.');
+        break;
+      }
+      const marker = bytes[off + 1];
+      if (marker === 0xff) { off += 1; continue; }
+      if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) { off += 2; continue; }
+      if (marker === 0xd9 || marker === 0xda) break;
+
+      const segLen = view.getUint16(off + 2);
+      if (segLen < 2 || off + 2 + segLen > len) {
+        out.warnings.push('The JPEG file appears truncated; some header segments could not be read.');
+        break;
+      }
+      const d = off + 4;
+      const dLen = segLen - 2;
+
+      if (marker === 0xe0 && ascii(bytes, d, 5) === 'JFIF\0' && dLen >= 12) {
+        jfif = {
+          version: `${bytes[d + 5]}.${pad2(bytes[d + 6])}`,
+          units: bytes[d + 7],
+          x: view.getUint16(d + 8),
+          y: view.getUint16(d + 10),
+        };
+      } else if (marker === 0xe1) {
+        if (ascii(bytes, d, 6) === 'Exif\0\0' && !out.tiff) {
+          try {
+            out.tiff = parseTiff(buffer, d + 6, dLen - 6);
+          } catch (err) {
+            out.warnings.push(`The EXIF block is present but could not be read (${err.message}).`);
+          }
+        } else if (ascii(bytes, d, 29) === 'http://ns.adobe.com/xap/1.0/\0' && !out.xmpString) {
+          out.xmpString = utf8.decode(bytes.subarray(d + 29, d + dLen));
+        }
+      } else if (marker === 0xe2) {
+        if (ascii(bytes, d, 12) === 'ICC_PROFILE\0') {
+          icc.push({ seq: bytes[d + 12], data: bytes.subarray(d + 14, d + dLen) });
+        } else if (ascii(bytes, d, 4) === 'MPF\0') {
+          hasMpf = true;
+        }
+      } else if (marker === 0xed && ascii(bytes, d, 14) === 'Photoshop 3.0\0') {
+        hasIptc = true;
+      } else if (marker === 0xee && ascii(bytes, d, 5) === 'Adobe' && dLen >= 12) {
+        adobeTransform = bytes[d + 11];
+      } else if (marker === 0xfe) {
+        const comment = cleanText(utf8.decode(bytes.subarray(d, d + dLen)));
+        if (comment) out.text.push({ key: 'JPEG comment', value: truncate(comment) });
+      } else if (marker === 0xdb) {
+        let p = d;
+        const end = d + dLen;
+        while (p < end) {
+          const pq = bytes[p] >> 4;
+          const tq = bytes[p] & 0x0f;
+          p += 1;
+          let sum = 0;
+          for (let i = 0; i < 64 && p < end; i++) {
+            sum += pq ? view.getUint16(p) : bytes[p];
+            p += pq ? 2 : 1;
+          }
+          if (tq === 0 && lumaQuantSum === null) lumaQuantSum = sum;
+        }
+      } else if (JPEG_SOF[marker] && !sof && dLen >= 6) {
+        const n = bytes[d + 5];
+        const components = [];
+        for (let i = 0; i < n && d + 6 + i * 3 + 2 < d + dLen; i++) {
+          const c = d + 6 + i * 3;
+          components.push({ id: bytes[c], h: bytes[c + 1] >> 4, v: bytes[c + 1] & 0x0f });
+        }
+        sof = {
+          marker,
+          precision: bytes[d],
+          height: view.getUint16(d + 1),
+          width: view.getUint16(d + 3),
+          components,
+        };
+      }
+      off += 2 + segLen;
+    }
+
+    if (sof) {
+      out.width = sof.width;
+      out.height = sof.height;
+      const n = sof.components.length;
+      const ids = sof.components.map((c) => c.id).join(',');
+      let model;
+      if (n === 1) model = 'Grayscale';
+      else if (n === 3) model = adobeTransform === 0 || ids === '82,71,66' ? 'RGB' : 'YCbCr';
+      else if (n === 4) model = adobeTransform === 2 ? 'YCCK' : 'CMYK';
+      else model = `${n} components`;
+      out.colorModel = model;
+      out.alpha = false;
+      out.bitsPerPixel = sof.precision * n;
+      out.colorDepth = n === 1
+        ? `${sof.precision}-bit grayscale`
+        : `${sof.precision * n}-bit (${sof.precision} bits × ${n} channels)`;
+      out.encoding.push(['Compression', JPEG_SOF[sof.marker]]);
+      out.encoding.push(['Progressive', sof.marker === 0xc2 || sof.marker === 0xca ? 'Yes' : 'No']);
+      out.encoding.push(['Components', `${n} (${model})`]);
+      const ss = chromaSubsampling(sof.components);
+      if (ss) out.encoding.push(['Chroma subsampling', ss]);
+      if (sof.height === 0) out.warnings.push('Image height is defined later in the stream (DNL marker); the reported height may be inaccurate.');
+    } else {
+      out.warnings.push('No JPEG frame header was found, so dimensions could not be read from the file.');
+    }
+
+    if (lumaQuantSum) {
+      const scale = (lumaQuantSum * 100) / STD_LUMA_SUM;
+      const q = scale <= 100 ? (200 - scale) / 2 : 5000 / scale;
+      out.encoding.push(['Estimated quality', `≈ ${Math.max(1, Math.min(100, Math.round(q)))} (from quantization tables)`]);
+    }
+    if (jfif) {
+      out.encoding.push(['JFIF version', jfif.version]);
+      if (jfif.units === 1 || jfif.units === 2) {
+        const u = jfif.units === 1 ? 'dpi' : 'dots/cm';
+        out.jfifResolution = jfif.x === jfif.y ? `${jfif.x} ${u}` : `${jfif.x} × ${jfif.y} ${u}`;
+      }
+    }
+    if (adobeTransform !== null) out.encoding.push(['Adobe APP14 segment', ['None (RGB/CMYK)', 'YCbCr', 'YCCK'][adobeTransform] || `Transform ${adobeTransform}`]);
+    if (hasMpf) out.encoding.push(['Multi-Picture Format', 'Yes – file contains additional embedded images']);
+    if (hasIptc) out.encoding.push(['IPTC / Photoshop IRB', 'Present (not decoded)']);
+
+    if (icc.length) {
+      icc.sort((a, b) => a.seq - b.seq);
+      const total = icc.reduce((n, c) => n + c.data.length, 0);
+      const joined = new Uint8Array(total);
+      let o = 0;
+      for (const c of icc) {
+        joined.set(c.data, o);
+        o += c.data.length;
+      }
+      out.icc = parseIcc(joined) || { description: null, size: total };
+    }
+  }
+
+  const api = {
+    parse: parseJpeg, JPEG_SOF, chromaSubsampling,
+  };
+
+  global.PixelPeekJpeg = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);
