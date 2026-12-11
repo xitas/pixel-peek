@@ -938,7 +938,7 @@
   }
 
   if (!MD) {
-    showError('The metadata module failed to load. Make sure js/metadata.js is present next to js/app.js.');
+    showError('The metadata module failed to load. Make sure assets/js/metadata.js is present next to assets/js/app.js.');
     return;
   }
   init();
