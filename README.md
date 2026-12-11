@@ -16,11 +16,44 @@ No build step, no backend, no external requests.
 ## Structure
 
 ```
-index.html        Markup
-css/style.css     Styles (responsive, light theme)
-js/metadata.js    Dependency-free binary parsers: JPEG, PNG, GIF, WebP, TIFF (+ EXIF/GPS, ICC, XMP)
-js/app.js         UI: upload, validation, preview, rendering, copy & JSON export
-assets/logo.svg   Logo / favicon
+index.html                     Markup, Content-Security-Policy and the script load order
+assets/css/style.css           Styles (responsive, light theme)
+assets/img/logo.svg            Logo / favicon
+assets/js/                     Plain scripts, loaded in this order; each defines one global
+  bytes.js                     PixelPeekBytes     Byte, text and number helpers, size-capped inflate
+  tiff.js                      PixelPeekTiff      TIFF/IFD reader with entry, array and page limits
+  exif.js                      PixelPeekExif      EXIF and GPS tags, enums, formatting, interpretation
+  icc.js                       PixelPeekIcc       ICC color profile header and description
+  xmp.js                       PixelPeekXmp       Selected XMP fields
+  formats/jpeg.js              PixelPeekJpeg      JPEG markers, quality, JFIF, EXIF, XMP, ICC, comments
+  formats/png.js               PixelPeekPng       PNG chunks, text chunks, APNG
+  formats/gif.js               PixelPeekGif       GIF blocks, frames, loop, comments, XMP
+  formats/webp.js              PixelPeekWebp      WebP chunks, VP8/VP8L/VP8X, animation
+  formats/tiff-file.js         PixelPeekTiffFile  TIFF image properties
+  metadata.js                  PixelPeekMetadata  Format detection and analyze()
+  view.js                      PixelPeekView      Validation, card rows, summary and JSON export models
+  render.js                    PixelPeekRender    Cards, rows, copy buttons, toast (DOM)
+  app.js                       –                  Upload, drag and drop, paste, preview, events (DOM)
+tests/unit/                    Node unit tests
+tests/slow/                    Fuzzing, large files, exiftool comparison
+tests/browser/                 Playwright tests (Chromium and Firefox, file:// and server)
+tests/helpers/                 Test image builders and the shared test corpus
+tools/                         Local test server and the golden before/after check
+```
+
+Everything up to `view.js` is pure (no DOM) and also runs in Node.
+
+## Tests
+
+Test images are generated at test time; no image files are committed.
+
+```
+npm install
+npx playwright install chromium firefox
+
+npm test                 # unit tests (Node)
+npm run test:slow        # fuzzing, large files, exiftool comparison (if installed)
+npm run test:browser     # Chromium and Firefox, from file:// and a local server
 ```
 
 ## What is read
