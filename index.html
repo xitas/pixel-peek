@@ -174,7 +174,7 @@
 
   <!-- Scripts, in load order. Plain (non-module) scripts so the page works from file://.
        Each file defines one global and uses only the files above it. All files up to
-       and including metadata.js are pure (no DOM) and are also loaded by the Node tests.
+       and including view.js are pure (no DOM) and are also loaded by the Node tests.
           1. bytes.js             PixelPeekBytes     byte, text and number helpers, inflate
           2. tiff.js              PixelPeekTiff      TIFF/IFD reader
           3. exif.js              PixelPeekExif      EXIF and GPS tags, enums, formatting
@@ -186,7 +186,8 @@
           9. formats/webp.js      PixelPeekWebp      WebP parser
          10. formats/tiff-file.js PixelPeekTiffFile  TIFF file parser
          11. metadata.js          PixelPeekMetadata  format detection, analyze()
-         12. app.js               (none)             DOM: upload, preview, events
+         12. view.js              PixelPeekView      validation, row, summary and export models
+         13. app.js               (none)             DOM: upload, preview, events
   -->
   <script src="assets/js/bytes.js"></script>
   <script src="assets/js/tiff.js"></script>
@@ -199,6 +200,7 @@
   <script src="assets/js/formats/webp.js"></script>
   <script src="assets/js/formats/tiff-file.js"></script>
   <script src="assets/js/metadata.js"></script>
+  <script src="assets/js/view.js"></script>
   <script src="assets/js/app.js"></script>
 </body>
 </html>
