@@ -124,7 +124,7 @@
   /* ------------------------------------------------------------------ *
    * Section models (shared by the UI and the JSON export)
    * ------------------------------------------------------------------ */
-  function buildModel(file, result, preview, pixels) {
+  function buildModel(file, result, preview, pixels, { pasted = false } = {}) {
     const w = result.width || (preview.ok ? preview.width : null);
     const hgt = result.height || (preview.ok ? preview.height : null);
     const exif = result.exif ? result.exif.fields : {};
@@ -138,7 +138,8 @@
       { key: 'fileSize', label: 'File size', value: `${formatBytes(file.size)} (${fmtInt(file.size)} bytes)` },
       { key: 'dimensions', label: 'Dimensions', value: w && hgt ? `${w} × ${hgt} px` : null },
       { key: 'aspectRatio', label: 'Aspect ratio', value: aspectRatio(w, hgt) },
-      { key: 'lastModified', label: 'Last modified', value: formatDate(file.lastModified), mono: false, empty: 'Not reported by browser' },
+      // Browsers date a pasted image with the time of pasting.
+      { key: 'lastModified', label: 'Last modified', value: pasted ? null : formatDate(file.lastModified), mono: false, empty: pasted ? 'Pasted' : 'Not reported by browser' },
       { key: 'colorDepth', label: 'Color depth', value: result.colorDepth },
     ];
 
@@ -170,9 +171,9 @@
 
     const analysis = pixels
       ? [
-          { key: 'transparentPixels', label: 'Transparent pixels', value: pixels.transparent ? 'Yes – some pixels are not fully opaque' : 'No – fully opaque', mono: false },
+          { key: 'transparentPixels', label: 'Transparent pixels', value: describeTransparency(result, pixels), mono: false },
           { key: 'averageColor', label: 'Average color', value: pixels.average, swatch: pixels.average },
-          { key: 'grayscale', label: 'Grayscale content', value: pixels.grayscale ? 'Yes' : 'No', mono: false },
+          { key: 'grayscale', label: 'Grayscale content', value: pixels.grayscale ? (pixels.wholeImage ? 'Yes' : 'Yes, in a sample') : 'No', mono: false },
         ]
       : null;
 
@@ -237,7 +238,13 @@
         ].filter((r) => r.key === 'coordinates' || hasValue(r.value))
       : null;
 
-    return { w, h: hgt, pixelCount, basic, additional, analysis, camera, hasCamera, exifRows, exifVisible, gps };
+    return { pasted, w, h: hgt, pixelCount, basic, additional, analysis, camera, hasCamera, exifRows, exifVisible, gps };
+  }
+
+  /** A scaled-down sample can miss single pixels, so only a full check or the format itself proves opacity. */
+  function describeTransparency(result, pixels) {
+    if (pixels.transparent) return 'Yes – some pixels are not fully opaque';
+    return pixels.wholeImage || result.alpha === false ? 'No – fully opaque' : 'None found in a sample';
   }
 
   function rowsToObject(rows) {
@@ -256,7 +263,8 @@
         sizeBytes: file.size,
         size: formatBytes(file.size),
         browserMimeType: file.type || null,
-        lastModified: file.lastModified ? new Date(file.lastModified).toISOString() : null,
+        source: model.pasted ? 'pasted' : 'file',
+        lastModified: file.lastModified && !model.pasted ? new Date(file.lastModified).toISOString() : null,
       },
       image: {
         format: result.format,
@@ -284,7 +292,7 @@
       rawTags: result.exif
         ? Object.fromEntries(result.exif.groups.map((g) => [g.name, Object.fromEntries(g.tags.map((t) => [`${t.name} (${t.id})`, t.value]))]))
         : null,
-      pixelAnalysis: pixels ? { sampledAt: pixels.sampleSize, transparentPixels: pixels.transparent, averageColor: pixels.average, grayscale: pixels.grayscale } : null,
+      pixelAnalysis: pixels ? { sampledAt: pixels.sampleSize, wholeImage: pixels.wholeImage, transparentPixels: pixels.transparent, averageColor: pixels.average, grayscale: pixels.grayscale } : null,
       warnings: result.warnings.length ? result.warnings : null,
     };
   }

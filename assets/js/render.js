@@ -266,7 +266,7 @@
     const extraChildren = [kvList(model.additional)];
     if (model.analysis) {
       extraChildren.push(
-        h('div', { class: 'subsection' }, h('h4', { class: 'subsection-title', text: 'Pixel analysis' }), h('p', { class: 'subsection-note', text: `Computed with the Canvas API from a ${pixels.sampleSize} sample${result.animation ? ' of the first frame' : ''}.` })),
+        h('div', { class: 'subsection' }, h('h4', { class: 'subsection-title', text: 'Pixel analysis' }), h('p', { class: 'subsection-note', text: `Computed with the Canvas API from ${pixels.wholeImage ? 'every pixel' : `a ${pixels.sampleSize} sample`}${result.animation ? ' of the first frame' : ''}.` })),
         kvList(model.analysis),
       );
     }

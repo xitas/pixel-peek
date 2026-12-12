@@ -4,15 +4,12 @@
  * Known bugs that need a real page, recorded but not fixed yet. Each test
  * describes the correct behavior and is marked test.fail(): it runs, must
  * fail, and turns the suite red once the bug is fixed, so the mark gets
- * removed. Bugs in the pure files are in tests/unit/known-bugs.test.js.
+ * removed.
  */
 const { test, expect, samplePng, payload } = require('./fixtures.js');
-const I = require('../helpers/images.js');
 
 test.beforeEach(async ({ page, appUrl }, info) => {
-  // One browser is enough for each. Chromium's own scaling hides P8.
-  const project = info.title.startsWith('P8:') ? 'firefox-file' : 'chromium-file';
-  test.skip(info.project.name !== project, `runs in ${project} only`);
+  test.skip(info.project.name !== 'chromium-file', 'one browser is enough for known bugs');
   await page.goto(appUrl);
 });
 
@@ -20,15 +17,6 @@ const open = async (page, name, data) => {
   await page.setInputFiles('#file-input', payload(name, data));
   await expect(page.locator('#results')).toBeVisible();
 };
-
-/** Drop or paste a generated file through the page's own events. */
-const send = (page, type, name, mime, data) =>
-  page.evaluate(([eventType, fileName, fileType, b64]) => {
-    const dt = new DataTransfer();
-    dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], fileName, { type: fileType }));
-    const init = { bubbles: true, cancelable: true };
-    document.body.dispatchEvent(eventType === 'paste' ? new ClipboardEvent('paste', { ...init, clipboardData: dt }) : new DragEvent(eventType, { ...init, dataTransfer: dt }));
-  }, [type, name, mime, Buffer.from(data).toString('base64')]);
 
 // Fixed in Step 3.
 test.fail('P1: parsing a large file does not freeze the page', async ({ page }) => {
@@ -70,57 +58,4 @@ test.fail('P3: the GPS notice comes with a way to remove the location', async ({
   await open(page, 'gps.png', samplePng());
   await expect(page.locator('#card-gps .notice-warn')).toContainText('Consider removing location data');
   await expect(page.locator('#results').getByRole('button', { name: /(remove|without).*(location|gps|metadata)/i })).toBeVisible({ timeout: 500 });
-});
-
-test.fail('P5: the same file can be picked again after an error', async ({ page }) => {
-  await page.setInputFiles('#file-input', payload('photo.png', 'not an image at all'));
-  await expect(page.locator('#upload-error')).toBeVisible();
-  // The browser only reports a new choice of the same file if the input was cleared.
-  expect(await page.locator('#file-input').inputValue()).toBe('');
-});
-
-test.fail('P7: a pasted image does not show the paste time as "Last modified"', async ({ page }) => {
-  await send(page, 'paste', 'image.png', 'image/png', samplePng());
-  await expect(page.locator('#results')).toBeVisible();
-  const row = page.locator('#card-basic .kv-row').filter({ hasText: 'Last modified' });
-  await expect(row.locator('dd')).toHaveClass('na', { timeout: 500 });
-});
-
-/** Drop a 4000 × 3000 gray PNG with one different pixel, drawn by the browser. */
-const openWithDot = async (page, fill) => {
-  await page.evaluate(async (color) => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 4000;
-    canvas.height = 3000;
-    const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
-    ctx.fillStyle = '#5a5a5a';
-    ctx.fillRect(0, 0, 4000, 3000);
-    ctx.clearRect(2001, 1501, 1, 1);
-    ctx.fillStyle = color;
-    ctx.fillRect(2001, 1501, 1, 1);
-    const blob = /** @type {Blob} */ (await new Promise((resolve) => canvas.toBlob(resolve)));
-    const dt = new DataTransfer();
-    dt.items.add(new File([blob], 'dot.png', { type: 'image/png' }));
-    document.body.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
-  }, fill);
-  await expect(page.locator('#results')).toBeVisible();
-};
-
-test.fail('P8: an image with one see-through pixel is not called fully opaque', async ({ page }) => {
-  await openWithDot(page, 'rgba(90, 90, 90, 0.8)');
-  await expect(page.locator('#card-encoding')).not.toContainText('No – fully opaque', { timeout: 500 });
-});
-
-test.fail('P9: an image with one red pixel is not called grayscale', async ({ page }) => {
-  await openWithDot(page, 'rgb(255, 0, 0)');
-  await expect(page.locator('#card-encoding .kv-row').filter({ hasText: 'Grayscale content' }).locator('dd')).not.toHaveText('Yes', { timeout: 500 });
-});
-
-test.fail('P10: opening results does not scroll smoothly with reduced motion', async ({ page }) => {
-  await page.evaluate(() => {
-    const w = /** @type {any} */ (window);
-    w.scrollTo = (/** @type {any} */ o) => { w.behavior = o && o.behavior; };
-  });
-  await open(page, 'a.png', samplePng());
-  expect(await page.evaluate(() => /** @type {any} */ (window).behavior)).not.toBe('smooth');
 });

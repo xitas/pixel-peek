@@ -29,6 +29,7 @@
     uploadSection: $('#upload-section'),
     dropzone: $('#dropzone'),
     fileInput: $('#file-input'),
+    brand: $('.brand'),
     browseBtn: $('#browse-btn'),
     uploadError: $('#upload-error'),
     uploadErrorText: $('#upload-error-text'),
@@ -70,9 +71,13 @@
     if (text) els.loadingText.textContent = text;
   }
 
+  const scrollBehavior = () => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+
   function showError(message) {
     els.uploadErrorText.textContent = message;
     els.uploadError.hidden = false;
+    // Above the results the message may be scrolled out of view.
+    els.uploadError.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() });
     announce(message);
   }
 
@@ -148,6 +153,7 @@
       canvas.width = canvas.height = 0; // release memory
       return {
         sampleSize: `${cw} × ${ch} px`,
+        wholeImage: cw === w && ch === hgt,
         transparent,
         grayscale,
         average: a > 0 ? toHex(r / a, g / a, b / a) : null,
@@ -168,7 +174,7 @@
     els.previewImg.removeAttribute('src');
   }
 
-  async function handleFile(file) {
+  async function handleFile(file, { pasted = false } = {}) {
     clearError();
     const problem = validateFile(file);
     if (problem) {
@@ -190,7 +196,6 @@
       if (token !== state.token) return;
       setLoading(false);
       const message = err instanceof MD.UnsupportedFormatError ? err.message : `Couldn't read "${file.name}": ${err && err.message ? err.message : 'unknown error'}.`;
-      if (state.file) toast(message, 'error');
       showError(message);
       return;
     }
@@ -210,7 +215,7 @@
     }
     els.previewImg.alt = `Preview of ${file.name}`;
 
-    const model = buildModel(file, result, preview, pixels);
+    const model = buildModel(file, result, preview, pixels, { pasted });
     state.file = file;
     state.exportData = buildExport(file, result, model, pixels);
 
@@ -225,13 +230,12 @@
     els.intro.hidden = true;
     els.results.hidden = false;
     setLoading(false);
-    els.fileInput.value = '';
     els.resultsTitle.focus({ preventScroll: true });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: scrollBehavior() });
     announce(`Metadata loaded for ${file.name}. ${hasExif(result) ? `${plural(result.exif.tagCount, 'EXIF tag')} found.` : 'No EXIF metadata found.'}`);
   }
 
-  function reset() {
+  function reset(message = 'Image removed. You can upload another image.') {
     state.token++;
     state.file = null;
     state.exportData = null;
@@ -242,11 +246,10 @@
     els.results.hidden = true;
     els.uploadSection.hidden = false;
     els.intro.hidden = false;
-    els.fileInput.value = '';
     clearError();
     setLoading(false);
     els.browseBtn.focus();
-    announce('Image removed. You can upload another image.');
+    announce(message);
   }
 
   function openPicker() {
@@ -271,11 +274,18 @@
     });
     els.fileInput.addEventListener('change', () => {
       const file = els.fileInput.files && els.fileInput.files[0];
+      // Browsers report a choice only when it changes: without clearing, the same file couldn't be picked again.
+      els.fileInput.value = '';
       if (file) handleFile(file);
     });
     els.replaceBtn.addEventListener('click', openPicker);
-    els.removeBtn.addEventListener('click', reset);
+    els.removeBtn.addEventListener('click', () => reset());
     els.errorDismiss.addEventListener('click', clearError);
+    els.brand.addEventListener('click', (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; // a new tab or window
+      e.preventDefault();
+      reset(state.file ? undefined : 'Ready for an image.');
+    });
 
     els.copyJsonBtn.addEventListener('click', async () => {
       if (!state.exportData) return;
@@ -340,7 +350,7 @@
       const img = items.find((f) => f.type.startsWith('image/'));
       if (img) {
         e.preventDefault();
-        handleFile(img);
+        handleFile(img, { pasted: true });
       }
     });
   }

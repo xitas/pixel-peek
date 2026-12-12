@@ -168,6 +168,18 @@ describe('view.js: model variants', () => {
     assert.equal(row(model.basic, 'dimensions').value, null);
   });
 
+  it('marks pasted images instead of dating them', async () => {
+    const result = await analyze(I.png());
+    const of = (options) => {
+      const model = V.buildModel(file('image.png'), result, { ok: false }, null, options);
+      const { value, empty } = row(model.basic, 'lastModified');
+      const { source, lastModified } = V.buildExport(file('image.png'), result, model, null).file;
+      return { value: value && 'a date', empty, source, lastModified };
+    };
+    assert.deepEqual(of({ pasted: true }), { value: null, empty: 'Pasted', source: 'pasted', lastModified: null });
+    assert.deepEqual(of(), { value: 'a date', empty: 'Not reported by browser', source: 'file', lastModified: '2026-01-02T00:00:00.000Z' });
+  });
+
   it('mentions a differing browser MIME type and describes pixels', async () => {
     const result = await analyze(I.png());
     const pixels = { sampleSize: '8 × 6 px', transparent: true, grayscale: true, average: null };
@@ -175,6 +187,14 @@ describe('view.js: model variants', () => {
     assert.equal(row(model.basic, 'mimeType').value, 'image/png (browser reported image/x-png)');
     assert.equal(row(model.basic, 'format').value, 'PNG');
     assert.equal(row(model.analysis, 'transparentPixels').value, 'Yes – some pixels are not fully opaque');
-    assert.equal(row(model.analysis, 'grayscale').value, 'Yes');
+    assert.equal(row(model.analysis, 'grayscale').value, 'Yes, in a sample');
+    // Definite words only after checking every pixel, or when the format can't be transparent.
+    const said = (p, r = result) => {
+      const rows = V.buildModel(file('x'), r, { ok: true, width: 8, height: 6 }, { ...pixels, transparent: false, ...p }).analysis;
+      return [row(rows, 'transparentPixels').value, row(rows, 'grayscale').value];
+    };
+    assert.deepEqual(said({ wholeImage: true }), ['No – fully opaque', 'Yes']);
+    assert.deepEqual(said({ wholeImage: false, grayscale: false }), ['None found in a sample', 'No']);
+    assert.deepEqual(said({ wholeImage: false }, await analyze(I.jpeg()))[0], 'No – fully opaque');
   });
 });
