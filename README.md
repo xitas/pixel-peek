@@ -1,6 +1,6 @@
 # PixelPeek – Image Metadata Viewer
 
-Inspect image metadata (basic properties, encoding, EXIF, camera, GPS, ICC, XMP, embedded text) entirely in the browser. Nothing is uploaded or stored.
+Inspect image metadata (basic properties, encoding, EXIF, camera, GPS, ICC, XMP, embedded text) entirely in the browser. Images are never uploaded or stored; only your theme choice is remembered.
 
 ## Run
 
@@ -16,8 +16,8 @@ No build step, no backend, no external requests.
 ## Structure
 
 ```
-index.html                     Markup, Content-Security-Policy and the script load order
-assets/css/style.css           Styles (responsive, light theme)
+index.html                     Markup, Content-Security-Policy, theme script and the script load order
+assets/css/style.css           Styles (responsive, light and dark theme)
 assets/img/logo.svg            Logo / favicon
 assets/js/                     Plain scripts, loaded in this order; each defines one global
   bytes.js                     PixelPeekBytes     Byte, text and number helpers, size-capped inflate
