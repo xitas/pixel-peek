@@ -10,7 +10,7 @@
 (function (global) {
   'use strict';
 
-  const { latin1, ascii, cleanText, addText } = global.PixelPeekBytes || require('../bytes.js');
+  const { decodeText, ascii, cleanText, addText } = global.PixelPeekBytes || require('../bytes.js');
 
   /* ================================================================== *
    * GIF
@@ -43,6 +43,19 @@
       return p + 1;
     };
 
+    /** The data of consecutive sub-blocks, so a character split between two stays whole. */
+    const joinSubBlocks = (p) => {
+      const joined = new Uint8Array(skipSubBlocks(p) - p);
+      let size = 0;
+      while (p < len && bytes[p] !== 0) {
+        const block = bytes.subarray(p + 1, p + 1 + bytes[p]);
+        joined.set(block, size);
+        size += block.length;
+        p += bytes[p] + 1;
+      }
+      return joined.subarray(0, size);
+    };
+
     while (off < len) {
       const b = bytes[off];
       if (b === 0x3b) { complete = true; break; }
@@ -61,18 +74,12 @@
           } else if (id === 'XMP DataXMP') {
             // XMP in GIF is stored as raw sub-blocks followed by a "magic trailer".
             const end = skipSubBlocks(sub);
-            const raw = latin1.decode(bytes.subarray(sub, Math.max(sub, end - 258)));
+            const raw = decodeText(bytes.subarray(sub, Math.max(sub, end - 258)));
             const close = raw.lastIndexOf('<?xpacket end');
             out.xmpString = out.xmpString || (close > 0 ? raw.slice(0, raw.indexOf('>', close) + 1) : raw);
           }
         } else if (label === 0xfe) {
-          let text = '';
-          let q = p;
-          while (q < len && bytes[q] !== 0) {
-            text += latin1.decode(bytes.subarray(q + 1, q + 1 + bytes[q]));
-            q += bytes[q] + 1;
-          }
-          text = cleanText(text);
+          const text = cleanText(decodeText(joinSubBlocks(p)));
           if (text) addText(out, 'GIF comment', text);
         }
         off = skipSubBlocks(p);

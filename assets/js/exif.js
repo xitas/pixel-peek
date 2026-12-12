@@ -11,7 +11,7 @@
   'use strict';
 
   const {
-    utf8, latin1, ascii, cleanText, truncate, round, fmtNum, num, str, pad2, isPrintable
+    decodeText, ascii, cleanText, truncate, round, fmtNum, fmtInt, num, str, pad2, isPrintable
   } = global.PixelPeekBytes || require('./bytes.js');
   const { getTag } = global.PixelPeekTiff || require('./tiff.js');
 
@@ -218,6 +218,29 @@
     }
   }
 
+  /**
+   * UTF-16 without a byte order mark should follow the file's byte order, but
+   * many writers ignore that. Western text has a zero in every other byte,
+   * which shows the real order; other text falls back to the file's.
+   */
+  function decodeUtf16(bytes, littleEndian) {
+    let even = 0;
+    let odd = 0;
+    for (let i = 0; i + 1 < bytes.length; i += 2) {
+      if (bytes[i] === 0 && bytes[i + 1] !== 0) even++;
+      else if (bytes[i + 1] === 0 && bytes[i] !== 0) odd++;
+    }
+    const le = even === odd ? littleEndian : odd > even;
+    const hasBom = (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff);
+    return hasBom ? decodeText(bytes) : new TextDecoder(le ? 'utf-16le' : 'utf-16be').decode(bytes);
+  }
+
+  /** JIS text: ISO-2022-JP with escape codes, or Shift JIS, which some writers use instead. */
+  function decodeJis(bytes) {
+    const encoding = bytes.includes(0x1b) ? 'iso-2022-jp' : 'shift_jis';
+    return new TextDecoder(encoding, { fatal: true }).decode(bytes);
+  }
+
   function decodeUserComment(v, littleEndian) {
     if (typeof v === 'string') return str(v);
     if (!(v instanceof Uint8Array) || v.length <= 8) return null;
@@ -225,15 +248,30 @@
     const body = v.subarray(8);
     let text = null;
     try {
-      if (header.startsWith('ASCII')) text = latin1.decode(body);
-      else if (header.startsWith('UNICODE')) text = new TextDecoder(littleEndian ? 'utf-16le' : 'utf-16be').decode(body);
-      else if (header.startsWith('JIS')) text = null;
-      else text = utf8.decode(body);
+      if (header.startsWith('UNICODE')) text = decodeUtf16(body, littleEndian);
+      else if (header.startsWith('JIS')) text = decodeJis(body);
+      else text = decodeText(body); // "ASCII" or no code: often UTF-8 or Latin-1
     } catch (err) {
       text = null;
     }
     text = text ? cleanText(text) : '';
     return text || null;
+  }
+
+  /** A comment for the raw tag list, which also tells unreadable from empty. */
+  function describeComment(v, littleEndian) {
+    const text = decodeUserComment(v, littleEndian);
+    if (text) return text;
+    const unreadable = v instanceof Uint8Array && v.subarray(8).some((b) => b !== 0 && b !== 0x20);
+    return unreadable ? `${fmtInt(v.length - 8)} bytes of text that could not be decoded` : '(empty)';
+  }
+
+  /** "Photographer", "Photographer (editor: Editor)" or "Editor (editor)". */
+  function formatCopyright(v) {
+    if (typeof v !== 'string') return null;
+    const [photographer, editor] = v.split('\0').map((s) => s.trim());
+    if (!editor) return photographer || null;
+    return photographer ? `${photographer} (editor: ${editor})` : `${editor} (editor)`;
   }
 
   function toDecimalDegrees(v, ref, max) {
@@ -340,7 +378,9 @@
       case 'UserComment':
       case 'GPSProcessingMethod':
       case 'GPSAreaInformation':
-        return decodeUserComment(v, le) || '(empty)';
+        return describeComment(v, le);
+      case 'Copyright':
+        return formatCopyright(v) || genericValue(v);
       case 'XPTitle':
       case 'XPComment':
       case 'XPAuthor':
@@ -453,7 +493,7 @@
     set('software', str(t0(0x0131)));
     set('hostComputer', str(t0(0x013c)));
     set('artist', str(t0(0x013b)) || decodeXp(t0(0x9c9d)));
-    set('copyright', str(t0(0x8298)));
+    set('copyright', formatCopyright(t0(0x8298)));
     set('description', str(t0(0x010e)) || decodeXp(t0(0x9c9b)) || decodeXp(t0(0x9c9c)));
     set('keywords', decodeXp(t0(0x9c9e)));
     set('userComment', decodeUserComment(te(0x9286), littleEndian));
@@ -480,7 +520,7 @@
     };
   }
 
-  function interpretGps(ifd) {
+  function interpretGps(ifd, littleEndian) {
     if (!ifd || !ifd.tags.size) return null;
     const g = (tag) => getTag(ifd, tag);
     const out = {};
@@ -522,7 +562,7 @@
     if (datum) out.mapDatum = datum;
     const sats = str(g(0x08));
     if (sats) out.satellites = sats;
-    const method = decodeUserComment(g(0x1b));
+    const method = decodeUserComment(g(0x1b), littleEndian);
     if (method) out.processingMethod = method;
 
     return Object.keys(out).length ? out : null;
@@ -531,6 +571,7 @@
   const api = {
     IFD0_TAGS, EXIF_TAGS, GPS_TAGS, SKIP_TAGS, TIFF_COMPRESSION, ENUMS, formatExposureTime, formatEv,
     formatFlash, formatExifDate, formatLensSpec, formatVersion, formatResolution, decodeXp, decodeUserComment,
+    formatCopyright,
     toDecimalDegrees, formatDms, formatDmsArray, formatGpsTime, genericValue, enumText, formatTagValue,
     listTags, interpretExif, interpretGps,
   };

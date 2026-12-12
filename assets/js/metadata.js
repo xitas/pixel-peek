@@ -131,7 +131,7 @@
       out.warnings.push(...out.tiff.warnings);
       try {
         out.exif = interpretExif(out.tiff);
-        out.gps = interpretGps(out.tiff.gps);
+        out.gps = interpretGps(out.tiff.gps, out.tiff.littleEndian);
         if (kind === 'jpeg' && out.exif.thumbnailBytes) {
           out.encoding.push(['Embedded EXIF thumbnail', `Yes (${(out.exif.thumbnailBytes / 1024).toFixed(1)} KB)`]);
         }

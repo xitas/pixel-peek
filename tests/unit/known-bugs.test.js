@@ -37,54 +37,6 @@ const view = (result, name = 'a.png') => {
 };
 const POSITION = [rat(2, [33, 1], [0, 1], [0, 1]), rat(4, [70, 1], [0, 1], [0, 1])];
 
-describe('known bugs: text encodings', () => {
-  bug('U13: Latin-1 bytes in EXIF text are readable', () => {
-    assert.equal(exif({ ifd0: [{ tag: 0x8298, type: T.ASCII, value: I.bytes('\xa9 Zo\xeb') }] }).fields.copyright, '© Zoë');
-  });
-  bug('U14: Latin-1 bytes in JPEG comments are readable', async () => {
-    assert.equal((await analyze(I.jpeg([I.jpegSeg(0xfe, 'Zo\xeb'), J.sof()]))).text[0].value, 'Zoë');
-  });
-  bug('U15: UTF-8 in a user comment marked ASCII is readable', () => {
-    assert.equal(E.decodeUserComment(I.concat('ASCII\0\0\0', I.utf8('Zoë'))), 'Zoë');
-  });
-  bug('U16: UTF-8 GIF comments are readable', async () => {
-    assert.equal((await analyze(I.gif({ comment: I.utf8('Zoë') }))).text[0].value, 'Zoë');
-  });
-  bug('U17: XMP in GIF files is decoded as UTF-8', async () => {
-    const r = await analyze(I.gif({ xmpPacket: I.xmp({ creator: 'Zoë' }) }));
-    assert.equal(r.xmp.fields.find((f) => f.key === 'dc:creator').value, 'Zoë');
-  });
-  bug('U18: a JIS user comment is not reported as empty', () => {
-    const x = exif({ exif: [{ tag: 0x9286, type: T.UNDEFINED, value: I.concat('JIS\0\0\0\0\0', [0x1b, 0x24, 0x42, 0x46, 0x7c]) }] });
-    assert.notEqual(raw(x, '0x9286'), '(empty)');
-  });
-  bug('U19: a little-endian Unicode GPS processing method is readable', () => {
-    assert.equal(gps({ tag: 0x1b, type: T.UNDEFINED, value: I.concat('UNICODE\0', Buffer.from('GPS', 'utf16le')) }).processingMethod, 'GPS');
-  });
-  bug('U20: truncating text does not cut an emoji in half', () => {
-    assert.ok(B.truncate('a😀', 2).isWellFormed());
-  });
-  bug('U21: one invalid character reference does not drop all XMP fields', async () => {
-    assert.ok((await analyze(I.jpeg([J.xmp(I.xmp({ title: 'x &#x110000;' }))]))).xmp.fields.length > 0);
-  });
-  bug('U22: the XMP packet size is counted in bytes', async () => {
-    const xml = I.xmp({ creator: '日本' });
-    assert.equal((await analyze(I.jpeg([J.xmp(xml)]))).xmp.size, I.utf8(xml).length);
-  });
-  bug('U23: translations of an XMP title are not joined into one title', () => {
-    const r = parseXmp('<dc:title><rdf:Alt><rdf:li xml:lang="x-default">Sea</rdf:li><rdf:li xml:lang="fr">Mer</rdf:li></rdf:Alt></dc:title>');
-    assert.notEqual(r.fields[0].value, 'Sea, Mer');
-  });
-  bug('U24: the editor in a two-part EXIF copyright is kept', () => {
-    assert.match(exif({ ifd0: [ascii(0x8298, 'Ann\0Ed')] }).fields.copyright, /Ann.*Ed/);
-  });
-  bug('U25: XMP in an ImageMagick APP1 profile is read without a false EXIF warning', async () => {
-    const r = await analyze(I.png({ before: [P.rawProfile('APP1', I.concat('http://ns.adobe.com/xap/1.0/\0', I.xmp()))] }));
-    assert.deepEqual(r.warnings, []);
-    assert.ok(r.xmp);
-  });
-});
-
 describe('known bugs: EXIF and GPS values', () => {
   bug('U26: a date without a time zone says so', async () => {
     const r = await analyze(I.jpeg([J.exif(I.tiff({ ifd0: [], exif: [ascii(0x9003, '2024:05:06 07:08:09')] }))]));

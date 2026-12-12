@@ -11,7 +11,7 @@
   'use strict';
 
   const {
-    utf8, latin1, ascii, cleanText, round, pad2, indexOfByte, inflateBudget, inflate, addText,
+    decodeText, latin1, ascii, cleanText, round, pad2, indexOfByte, inflateBudget, inflate, addText,
     noteChunk, chunkLayout
   } = global.PixelPeekBytes || require('../bytes.js');
   const { tiffFromBytes } = global.PixelPeekTiff || require('../tiff.js');
@@ -26,6 +26,8 @@
     4: ['Grayscale + alpha', 2], 6: ['Truecolor + alpha (RGBA)', 4],
   };
   const SRGB_INTENTS = ['Perceptual', 'Relative colorimetric', 'Saturation', 'Absolute colorimetric'];
+
+  const XMP_HEADER = 'http://ns.adobe.com/xap/1.0/\0';
 
   function decodeRawProfile(text) {
     // ImageMagick-style "Raw profile type …" text: "\n<type>\n<size>\n<hex…>"
@@ -47,7 +49,9 @@
     if (raw) {
       const data = decodeRawProfile(value);
       if (data) {
-        if (/xmp/i.test(raw[1])) out.xmpString = out.xmpString || utf8.decode(data);
+        // ImageMagick stores both EXIF and XMP as "APP1"; XMP starts with its JPEG header.
+        const isXmp = ascii(data, 0, XMP_HEADER.length) === XMP_HEADER;
+        if (isXmp || /xmp/i.test(raw[1])) out.xmpString = out.xmpString || decodeText(isXmp ? data.subarray(XMP_HEADER.length) : data);
         else if (!out.tiff) tiffFromBytes(data, out, 'An embedded EXIF profile');
       }
       return;
@@ -142,7 +146,7 @@
           break;
         case 'tEXt': {
           const nul = indexOfByte(data, 0, 0, data.length);
-          if (nul >= 0) await handlePngText(latin1.decode(data.subarray(0, nul)), latin1.decode(data.subarray(nul + 1)), out);
+          if (nul >= 0) await handlePngText(latin1.decode(data.subarray(0, nul)), decodeText(data.subarray(nul + 1)), out);
           break;
         }
         case 'zTXt': {
@@ -150,7 +154,7 @@
           if (nul >= 0) {
             const key = latin1.decode(data.subarray(0, nul));
             const inflated = await inflate(data.subarray(nul + 2), budget);
-            if (inflated) await handlePngText(key, latin1.decode(inflated), out);
+            if (inflated) await handlePngText(key, decodeText(inflated), out);
             else addText(out, key, '(compressed text could not be decoded in this browser)');
           }
           break;
@@ -173,7 +177,7 @@
             }
             body = inflated;
           }
-          await handlePngText(key, utf8.decode(body), out);
+          await handlePngText(key, decodeText(body), out);
           break;
         }
         case 'IEND': sawEnd = true; break;

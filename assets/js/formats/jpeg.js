@@ -10,7 +10,7 @@
 (function (global) {
   'use strict';
 
-  const { utf8, ascii, cleanText, addText, pad2 } = global.PixelPeekBytes || require('../bytes.js');
+  const { decodeText, ascii, cleanText, addText, pad2 } = global.PixelPeekBytes || require('../bytes.js');
   const { parseTiff } = global.PixelPeekTiff || require('../tiff.js');
   const { parseIcc } = global.PixelPeekIcc || require('../icc.js');
 
@@ -91,7 +91,7 @@
             out.warnings.push(`The EXIF block is present but could not be read (${err.message}).`);
           }
         } else if (ascii(bytes, d, 29) === 'http://ns.adobe.com/xap/1.0/\0' && !out.xmpString) {
-          out.xmpString = utf8.decode(bytes.subarray(d + 29, d + dLen));
+          out.xmpString = decodeText(bytes.subarray(d + 29, d + dLen));
         }
       } else if (marker === 0xe2) {
         if (ascii(bytes, d, 12) === 'ICC_PROFILE\0') {
@@ -104,7 +104,7 @@
       } else if (marker === 0xee && ascii(bytes, d, 5) === 'Adobe' && dLen >= 12) {
         adobeTransform = bytes[d + 11];
       } else if (marker === 0xfe) {
-        const comment = cleanText(utf8.decode(bytes.subarray(d, d + dLen)));
+        const comment = cleanText(decodeText(bytes.subarray(d, d + dLen)));
         if (comment) addText(out, 'JPEG comment', comment);
       } else if (marker === 0xdb) {
         let p = d;

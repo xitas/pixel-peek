@@ -9,7 +9,7 @@
 (function (global) {
   'use strict';
 
-  const { utf8, num } = global.PixelPeekBytes || require('../bytes.js');
+  const { decodeText, num } = global.PixelPeekBytes || require('../bytes.js');
   const { getTag, parseTiff } = global.PixelPeekTiff || require('../tiff.js');
   const { TIFF_COMPRESSION, ENUMS } = global.PixelPeekExif || require('../exif.js');
   const { parseIcc } = global.PixelPeekIcc || require('../icc.js');
@@ -58,7 +58,7 @@
     const icc = t(0x8773);
     if (icc instanceof Uint8Array) out.icc = parseIcc(icc) || { description: null };
     const xmp = t(0x02bc);
-    if (xmp instanceof Uint8Array) out.xmpString = utf8.decode(xmp);
+    if (xmp instanceof Uint8Array) out.xmpString = decodeText(xmp);
   }
 
   const api = {

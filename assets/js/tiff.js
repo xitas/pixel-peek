@@ -11,13 +11,14 @@
 (function (global) {
   'use strict';
 
-  const { utf8, ascii, cleanText, num, fmtInt } = global.PixelPeekBytes || require('./bytes.js');
+  const { decodeText, ascii, cleanText, num, fmtInt } = global.PixelPeekBytes || require('./bytes.js');
 
   /* ================================================================== *
    * TIFF / EXIF structure reader
    * ================================================================== */
 
   const TYPE_SIZES = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4];
+  const COPYRIGHT_TAG = 0x8298;
   const MAX_IFD_ENTRIES = 1024;
   const MAX_ARRAY_VALUES = 4096;
   const MAX_DIRECTORIES = 512;
@@ -51,13 +52,18 @@
     const warnings = [];
     let budget = len * VALUE_BUDGET_FACTOR + VALUE_BUDGET_SLACK;
 
-    function readValue(type, count, off) {
+    function readValue(type, count, off, tag) {
       const abs = start + off;
       if (type === 2) {
         const raw = new Uint8Array(buffer, abs, count);
-        let end = raw.indexOf(0);
-        if (end < 0) end = count;
-        return cleanText(utf8.decode(raw.subarray(0, end)));
+        const text = (from) => {
+          const end = raw.indexOf(0, from);
+          return { end, value: cleanText(decodeText(raw.subarray(from, end < 0 ? count : end))) };
+        };
+        const { end, value } = text(0);
+        // Copyright holds two texts: the photographer's and, after a NUL, the editor's.
+        const editor = tag === COPYRIGHT_TAG && end >= 0 ? text(end + 1).value : '';
+        return editor ? `${value}\0${editor}` : value;
       }
       if (type === 1 || type === 7) {
         if (count === 1 && type === 1) return view.getUint8(off);
@@ -128,7 +134,7 @@
         }
         budget -= total;
         try {
-          tags.set(tag, { type, count: n, value: readValue(type, n, valueOffset) });
+          tags.set(tag, { type, count: n, value: readValue(type, n, valueOffset, tag) });
         } catch (err) {
           /* skip unreadable entry */
         }

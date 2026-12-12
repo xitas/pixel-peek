@@ -51,7 +51,7 @@ describe('exif.js: value formatting', () => {
   it('decodes user comments and Windows XP tags', () => {
     assert.equal(E.decodeUserComment(I.concat('ASCII\0\0\0', 'hi there')), 'hi there');
     assert.equal(E.decodeUserComment(I.concat('UNICODE\0', Buffer.from('é', 'utf16le')), true), 'é');
-    assert.equal(E.decodeUserComment(I.concat('JIS\0\0\0\0\0', 'xx')), null);
+    assert.equal(E.decodeUserComment(I.concat('JIS\0\0\0\0\0', [0x93, 0xfa, 0x96, 0x7b])), '日本', 'Shift JIS');
     assert.equal(E.decodeUserComment(I.concat(new Uint8Array(8), '\0\0')), null);
     assert.equal(E.decodeXp(Uint8Array.from(Buffer.from('Hello\0', 'utf16le'))), 'Hello');
   });

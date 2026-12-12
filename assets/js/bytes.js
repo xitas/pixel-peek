@@ -16,6 +16,7 @@
 
   const utf8 = new TextDecoder('utf-8');
   const latin1 = new TextDecoder('iso-8859-1');
+  const strictUtf8 = new TextDecoder('utf-8', { fatal: true });
   const MAX_TEXT_LENGTH = 20000;
   const MAX_INFLATED_BYTES = 8 * 1024 * 1024; // one compressed block
   const MAX_INFLATED_TOTAL = 32 * 1024 * 1024; // all blocks of one file
@@ -31,14 +32,56 @@
     return out;
   }
 
+  /**
+   * Text whose encoding the file doesn't reliably state. Valid UTF-8 is
+   * almost never anything else, so it is tried first; other bytes are read
+   * as Latin-1, which never fails. A byte order mark means UTF-16.
+   */
+  function decodeText(bytes) {
+    if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
+    if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
+    try {
+      return strictUtf8.decode(bytes);
+    } catch (err) {
+      return latin1.decode(bytes);
+    }
+  }
+
+  /** Length of a string in UTF-8 bytes. */
+  function utf8Length(s) {
+    let n = s.length;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      if (c > 0x7f) n += c > 0x7ff ? 2 : 1;
+      if (c >= 0xd800 && c < 0xdc00 && i + 1 < s.length) {
+        i++; // a surrogate pair is 2 units and 4 bytes
+      }
+    }
+    return n;
+  }
+
   function cleanText(value) {
     return String(value)
       .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
       .trim();
   }
 
+  const segmenter = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter() : null;
+  const SEGMENT_WINDOW = 64;
+
+  /** The last position up to `max` that doesn't split a character (an emoji can be many units long). */
+  function cutPosition(value, max) {
+    const isLow = (i) => value.charCodeAt(i) >= 0xdc00 && value.charCodeAt(i) < 0xe000;
+    if (!segmenter) return isLow(max) ? max - 1 : max;
+    let start = Math.max(0, max - SEGMENT_WINDOW);
+    if (isLow(start)) start++;
+    // Only a small window is segmented: whole texts can be megabytes long.
+    const found = segmenter.segment(value.slice(start, max + SEGMENT_WINDOW)).containing(max - start);
+    return found.index > 0 ? start + found.index : isLow(max) ? max - 1 : max;
+  }
+
   function truncate(value, max = MAX_TEXT_LENGTH) {
-    return value.length > max ? value.slice(0, max) + '… [truncated]' : value;
+    return value.length > max ? value.slice(0, cutPosition(value, max)) + '… [truncated]' : value;
   }
 
   function round(value, digits = 2) {
@@ -149,7 +192,7 @@
 
   const api = {
     utf8, latin1, MAX_TEXT_LENGTH, MAX_INFLATED_BYTES, MAX_INFLATED_TOTAL, MAX_TEXT_ENTRIES, MAX_KEY_LENGTH,
-    MAX_LAYOUT_ENTRIES, ascii, cleanText, truncate, round, fmtNum, fmtInt, first, num,
+    MAX_LAYOUT_ENTRIES, ascii, decodeText, utf8Length, cleanText, truncate, round, fmtNum, fmtInt, first, num,
     str, pad2, indexOfByte, isPrintable, inflateBudget, inflate, addText, noteChunk, chunkLayout,
   };
 

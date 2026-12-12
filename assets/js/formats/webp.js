@@ -10,7 +10,7 @@
 (function (global) {
   'use strict';
 
-  const { utf8, ascii, noteChunk, chunkLayout } = global.PixelPeekBytes || require('../bytes.js');
+  const { decodeText, ascii, noteChunk, chunkLayout } = global.PixelPeekBytes || require('../bytes.js');
   const { tiffFromBytes } = global.PixelPeekTiff || require('../tiff.js');
   const { parseIcc } = global.PixelPeekIcc || require('../icc.js');
 
@@ -68,7 +68,7 @@
       } else if (type === 'EXIF') {
         if (!out.tiff) tiffFromBytes(bytes.subarray(d, d + size), out, 'The EXIF chunk');
       } else if (type === 'XMP ') {
-        out.xmpString = out.xmpString || utf8.decode(bytes.subarray(d, d + size));
+        out.xmpString = out.xmpString || decodeText(bytes.subarray(d, d + size));
       } else if (type === 'ANIM' && size >= 6) {
         loop = view.getUint16(d + 4, true);
       } else if (type === 'ANMF' && size >= 16) {
