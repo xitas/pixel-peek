@@ -37,7 +37,8 @@
   const EXIF_TAGS = {
     0x829a: 'ExposureTime', 0x829d: 'FNumber', 0x8822: 'ExposureProgram', 0x8824: 'SpectralSensitivity',
     0x8827: 'ISOSpeedRatings', 0x8830: 'SensitivityType', 0x8831: 'StandardOutputSensitivity',
-    0x8832: 'RecommendedExposureIndex', 0x9000: 'ExifVersion', 0x9003: 'DateTimeOriginal',
+    0x8832: 'RecommendedExposureIndex', 0x8833: 'ISOSpeed', 0x8834: 'ISOSpeedLatitudeyyy',
+    0x8835: 'ISOSpeedLatitudezzz', 0x9000: 'ExifVersion', 0x9003: 'DateTimeOriginal',
     0x9004: 'DateTimeDigitized', 0x9010: 'OffsetTime', 0x9011: 'OffsetTimeOriginal',
     0x9012: 'OffsetTimeDigitized', 0x9101: 'ComponentsConfiguration', 0x9102: 'CompressedBitsPerPixel',
     0x9201: 'ShutterSpeedValue', 0x9202: 'ApertureValue', 0x9203: 'BrightnessValue',
@@ -103,7 +104,7 @@
     LightSource: {
       0: 'Unknown', 1: 'Daylight', 2: 'Fluorescent', 3: 'Tungsten (incandescent)', 4: 'Flash',
       9: 'Fine weather', 10: 'Cloudy', 11: 'Shade', 12: 'Daylight fluorescent', 13: 'Day white fluorescent',
-      14: 'Cool white fluorescent', 15: 'White fluorescent', 17: 'Standard light A', 18: 'Standard light B',
+      14: 'Cool white fluorescent', 15: 'White fluorescent', 16: 'Warm white fluorescent', 17: 'Standard light A', 18: 'Standard light B',
       19: 'Standard light C', 20: 'D55', 21: 'D65', 22: 'D75', 23: 'D50', 24: 'ISO studio tungsten',
       255: 'Other',
     },
@@ -132,7 +133,8 @@
     SampleFormat: { 1: 'Unsigned integer', 2: 'Signed integer', 3: 'Floating point', 4: 'Undefined' },
     Predictor: { 1: 'None', 2: 'Horizontal differencing', 3: 'Floating point' },
     ExtraSamples: { 0: 'Unspecified', 1: 'Associated alpha', 2: 'Unassociated alpha' },
-    GPSAltitudeRef: { 0: 'Above sea level', 1: 'Below sea level' },
+    // EXIF 3.0 added 2 and 3 for heights measured from sea level itself.
+    GPSAltitudeRef: { 0: 'Above sea level', 1: 'Below sea level', 2: 'Above sea level', 3: 'Below sea level' },
     GPSDifferential: { 0: 'No correction', 1: 'Differential corrected' },
   };
 
@@ -140,18 +142,29 @@
    * EXIF value formatting
    * ================================================================== */
 
+  // Damaged APEX values lead to absurd numbers; nothing is shown for those.
+  const MAX_EXPOSURE_SECONDS = 1e7;
+  const MIN_EXPOSURE_SECONDS = 1e-9;
+  const MAX_F_NUMBER = 1000;
+
   function formatExposureTime(t) {
-    if (!(t > 0)) return null;
+    if (!(t >= MIN_EXPOSURE_SECONDS && t <= MAX_EXPOSURE_SECONDS)) return null;
     if (t >= 1) return `${round(t, 1)} s`;
     const d = 1 / t;
-    if (Math.abs(d - Math.round(d)) < 0.05 * d || d > 3) return `1/${Math.round(d)} s`;
+    const n = Math.round(d);
+    if (n >= 2 && (d > 3 || Math.abs(d - n) < 0.05 * d)) return `1/${n} s`;
     return `${round(t, 2)} s`;
+  }
+
+  function formatAperture(f) {
+    return f > 0 && f <= MAX_F_NUMBER ? `f/${round(f, 1)}` : null;
   }
 
   function formatEv(v) {
     if (v == null || !Number.isFinite(v)) return null;
-    if (v === 0) return '0 EV';
-    return `${v > 0 ? '+' : '−'}${round(Math.abs(v), 2)} EV`;
+    const ev = round(Math.abs(v), 2);
+    if (ev === 0) return '0 EV';
+    return `${v > 0 ? '+' : '−'}${ev} EV`;
   }
 
   function formatFlash(v) {
@@ -170,17 +183,25 @@
     return parts.join(', ');
   }
 
+  /** "2024-05-06 07:08:09.12 (UTC+02:00)"; without an offset the zone is unknown, which is said. */
   function formatExifDate(dt, subsec, offset) {
     if (typeof dt !== 'string') return null;
-    const m = dt.match(/^(\d{4})[:\-](\d{2})[:\-](\d{2})[ T](\d{2}):(\d{2}):(\d{2})/);
-    if (!m) return /^[\s0:\-]*$/.test(dt) ? null : dt.trim();
+    const m = dt.match(/^(\d{4})[:\-](\d{2})[:\-](\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/);
+    const isDateOnly = m && !m[4];
+    // After a date without a time only blanks may follow ("2024:05:06   :  :  ").
+    if (!m || (isDateOnly && !/^[\s:]*$/.test(dt.slice(10)))) return /^[\s0:\-]*$/.test(dt) ? null : dt.trim();
     if (m[1] === '0000') return null;
-    let out = `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}:${m[6]}`;
-    const ss = str(subsec);
-    if (ss && /^\d+$/.test(ss)) out += '.' + ss;
+    const date = `${m[1]}-${m[2]}-${m[3]}`;
+    if (isDateOnly) return date;
+    let out = `${date} ${m[4]}:${m[5]}`;
+    if (m[6]) {
+      out += `:${m[6]}`;
+      const ss = str(subsec);
+      if (ss && /^\d+$/.test(ss)) out += '.' + ss;
+    }
     const off = str(offset);
-    if (off && /^[+-]\d{2}:\d{2}$/.test(off)) out += ` (UTC${off})`;
-    return out;
+    if (off === 'Z') return `${out} (UTC)`;
+    return off && /^[+-]\d{2}:\d{2}$/.test(off) ? `${out} (UTC${off})` : `${out} (time zone unknown)`;
   }
 
   function formatLensSpec(v) {
@@ -274,6 +295,14 @@
     return photographer ? `${photographer} (editor: ${editor})` : `${editor} (editor)`;
   }
 
+  const UNKNOWN_REFERENCE = 'reference unknown';
+
+  /** The hemisphere letter ("N", "S", "E" or "W"), or null when the file doesn't say. */
+  function hemisphere(ref, positive, negative) {
+    const r = (str(ref) || '').charAt(0).toUpperCase();
+    return r === positive || r === negative ? r : null;
+  }
+
   function toDecimalDegrees(v, ref, max) {
     let d;
     if (Array.isArray(v)) {
@@ -290,6 +319,7 @@
     return Math.abs(d) > max ? null : d;
   }
 
+  /** `pos` and `neg` name the hemispheres; pass a null `neg` to show only `pos` (an unknown reference). */
   function formatDms(decimal, pos, neg) {
     const abs = Math.abs(decimal);
     let deg = Math.floor(abs);
@@ -303,7 +333,7 @@
       min = 0;
       deg += 1;
     }
-    return `${deg}° ${min}′ ${sec.toFixed(2)}″ ${decimal < 0 ? neg : pos}`;
+    return `${deg}° ${min}′ ${sec.toFixed(2)}″ ${decimal < 0 && neg ? neg : pos}`;
   }
 
   function formatDmsArray(v) {
@@ -313,9 +343,13 @@
 
   function formatGpsTime(v) {
     if (!Array.isArray(v) || v.length < 3 || !v.every(Number.isFinite)) return null;
-    const [h, m, s] = v;
-    const secs = Number.isInteger(s) ? pad2(s) : s.toFixed(2).padStart(5, '0');
-    return `${pad2(Math.floor(h))}:${pad2(Math.floor(m))}:${secs}`;
+    // Work in hundredths of a second, so 59.999 carries into the next minute.
+    let total = Math.round((v[0] * 3600 + v[1] * 60 + v[2]) * 100);
+    // Past midnight it would need the next date, so stay just before it.
+    if (v[0] < 24 && total >= 8640000) total = 8639999;
+    const part = total % 6000;
+    const secs = part % 100 === 0 ? pad2(part / 100) : (part / 100).toFixed(2).padStart(5, '0');
+    return `${pad2(Math.floor(total / 360000))}:${pad2(Math.floor(total / 6000) % 60)}:${secs}`;
   }
 
   function genericValue(v) {
@@ -339,6 +373,8 @@
     return (ENUMS[name] && ENUMS[name][n]) || `Unknown (${n})`;
   }
 
+  const describeApex = (n, meaning) => `${fmtNum(round(n, 3))} APEX${meaning ? ` (≈ ${meaning})` : ''}`;
+
   function formatTagValue(name, entry, le) {
     const v = entry.value;
     if (v && v.omitted) return `${v.count.toLocaleString()} values (omitted)`;
@@ -346,14 +382,14 @@
     const n = num(v);
     switch (name) {
       case 'ExposureTime':
-        return n > 0 ? formatExposureTime(n) : genericValue(v);
+        return formatExposureTime(n) || genericValue(v);
       case 'ShutterSpeedValue':
-        return n != null ? `${fmtNum(round(n, 3))} APEX (≈ ${formatExposureTime(Math.pow(2, -n))})` : genericValue(v);
+        return n != null ? describeApex(n, formatExposureTime(Math.pow(2, -n))) : genericValue(v);
       case 'FNumber':
-        return n > 0 ? `f/${round(n, 1)}` : genericValue(v);
+        return formatAperture(n) || genericValue(v);
       case 'ApertureValue':
       case 'MaxApertureValue':
-        return n != null ? `${fmtNum(round(n, 3))} APEX (≈ f/${round(Math.pow(Math.SQRT2, n), 1)})` : genericValue(v);
+        return n != null ? describeApex(n, formatAperture(Math.pow(Math.SQRT2, n))) : genericValue(v);
       case 'FocalLength':
         return n != null ? `${fmtNum(round(n, 2))} mm` : genericValue(v);
       case 'FocalLengthIn35mmFilm':
@@ -361,6 +397,8 @@
       case 'ExposureBiasValue':
         return formatEv(n) || genericValue(v);
       case 'SubjectDistance':
+        if (entry.infinite) return 'Infinity';
+        if (n === 0) return 'Unknown';
         return n != null ? `${fmtNum(round(n, 2))} m` : genericValue(v);
       case 'Flash':
         return formatFlash(v) || genericValue(v);
@@ -452,8 +490,12 @@
     set('dateDigitized', formatExifDate(te(0x9004), te(0x9292), te(0x9012)));
     set('dateModified', formatExifDate(t0(0x0132), te(0x9290), te(0x9010)));
 
-    const iso = num(te(0x8827)) ?? num(te(0x8832));
-    set('iso', iso != null && iso > 0 ? String(iso) : null);
+    // The classic tag ends at 65,535; newer tags hold the real value above that.
+    const iso = num(te(0x8827));
+    const newerIso = [0x8833, 0x8832, 0x8831].map((tag) => num(te(tag))).find((n) => n > 0);
+    if (iso > 0 && iso < 65535) set('iso', String(iso));
+    else if (newerIso) set('iso', String(newerIso));
+    else if (iso === 65535) set('iso', '65535 or higher');
 
     let exposure = num(te(0x829a));
     if (!(exposure > 0)) {
@@ -467,7 +509,7 @@
       const apex = num(te(0x9202));
       if (apex != null) fnumber = Math.pow(Math.SQRT2, apex);
     }
-    set('aperture', fnumber > 0 ? `f/${round(fnumber, 1)}` : null);
+    set('aperture', formatAperture(fnumber));
 
     const fl = num(te(0x920a));
     const fl35 = num(te(0xa405));
@@ -528,16 +570,20 @@
     const lat = toDecimalDegrees(g(0x02), g(0x01), 90);
     const lon = toDecimalDegrees(g(0x04), g(0x03), 180);
     if (lat != null && lon != null) {
-      out.latitude = round(lat, 6);
-      out.longitude = round(lon, 6);
-      out.latitudeDms = formatDms(lat, 'N', 'S');
-      out.longitudeDms = formatDms(lon, 'E', 'W');
-      out.coordinates = `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
+      // A minus sign says as much as a reference; a plain number without one could be either side.
+      const latKnown = lat < 0 || hemisphere(g(0x01), 'N', 'S');
+      const lonKnown = lon < 0 || hemisphere(g(0x03), 'E', 'W');
+      const unknown = `(${UNKNOWN_REFERENCE})`;
+      if (latKnown) out.latitude = round(lat, 6);
+      if (lonKnown) out.longitude = round(lon, 6);
+      out.latitudeDms = latKnown ? formatDms(lat, 'N', 'S') : formatDms(lat, unknown, null);
+      out.longitudeDms = lonKnown ? formatDms(lon, 'E', 'W') : formatDms(lon, unknown, null);
+      out.coordinates = `${lat.toFixed(6)}, ${lon.toFixed(6)}${latKnown && lonKnown ? '' : ` ${unknown}`}`;
     }
 
     const alt = num(g(0x06));
     if (alt != null) {
-      const below = num(g(0x05)) === 1;
+      const below = [1, 3].includes(num(g(0x05)));
       out.altitude = `${round(alt, 1)} m ${below ? 'below' : 'above'} sea level`;
     }
 
@@ -546,7 +592,10 @@
     if (date || time) out.timestamp = `${date ? date.replace(/:/g, '-') : ''} ${time || ''}`.trim() + ' UTC';
 
     const dir = num(g(0x11));
-    if (dir != null) out.direction = `${round(dir, 1)}° (${str(g(0x10)) === 'M' ? 'magnetic' : 'true'} north)`;
+    if (dir != null) {
+      const north = { T: 'true north', M: 'magnetic north' }[(str(g(0x10)) || '').toUpperCase()];
+      out.direction = `${round(dir, 1)}° (${north || UNKNOWN_REFERENCE})`;
+    }
 
     const speed = num(g(0x0d));
     if (speed != null) {
@@ -569,7 +618,7 @@
   }
 
   const api = {
-    IFD0_TAGS, EXIF_TAGS, GPS_TAGS, SKIP_TAGS, TIFF_COMPRESSION, ENUMS, formatExposureTime, formatEv,
+    IFD0_TAGS, EXIF_TAGS, GPS_TAGS, SKIP_TAGS, TIFF_COMPRESSION, ENUMS, formatExposureTime, formatAperture, formatEv,
     formatFlash, formatExifDate, formatLensSpec, formatVersion, formatResolution, decodeXp, decodeUserComment,
     formatCopyright,
     toDecimalDegrees, formatDms, formatDmsArray, formatGpsTime, genericValue, enumText, formatTagValue,

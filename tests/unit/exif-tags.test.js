@@ -12,6 +12,9 @@ const parse = (opts) => {
   return TIFF.parseTiff(u8.buffer, 0, u8.length);
 };
 const exif = (...tags) => E.interpretExif(parse({ exif: tags })).fields;
+const exifOf = (opts) => E.interpretExif(parse(opts));
+const raw = (x, id) => x.groups.flatMap((g) => g.tags).find((t) => t.id === id).value;
+const rat = (tag, ...value) => ({ tag, type: T.RATIONAL, value });
 const gps = (...tags) => E.interpretGps(parse({ gps: tags }).gps);
 const show = (name, value, extra = {}) => E.formatTagValue(name, { value, count: 1, ...extra }, true);
 
@@ -45,7 +48,7 @@ const EXPECTED = {
   },
   LightSource: {
     0: 'Unknown', 1: 'Daylight', 2: 'Fluorescent', 3: 'Tungsten (incandescent)', 4: 'Flash', 9: 'Fine weather', 10: 'Cloudy',
-    11: 'Shade', 12: 'Daylight fluorescent', 13: 'Day white fluorescent', 14: 'Cool white fluorescent', 15: 'White fluorescent',
+    11: 'Shade', 12: 'Daylight fluorescent', 13: 'Day white fluorescent', 14: 'Cool white fluorescent', 15: 'White fluorescent', 16: 'Warm white fluorescent',
     17: 'Standard light A', 18: 'Standard light B', 19: 'Standard light C', 20: 'D55', 21: 'D65', 22: 'D75', 23: 'D50',
     24: 'ISO studio tungsten', 255: 'Other',
   },
@@ -71,7 +74,7 @@ const EXPECTED = {
   SampleFormat: { 1: 'Unsigned integer', 2: 'Signed integer', 3: 'Floating point', 4: 'Undefined' },
   Predictor: { 1: 'None', 2: 'Horizontal differencing', 3: 'Floating point' },
   ExtraSamples: { 0: 'Unspecified', 1: 'Associated alpha', 2: 'Unassociated alpha' },
-  GPSAltitudeRef: { 0: 'Above sea level', 1: 'Below sea level' },
+  GPSAltitudeRef: { 0: 'Above sea level', 1: 'Below sea level', 2: 'Above sea level', 3: 'Below sea level' },
   GPSDifferential: { 0: 'No correction', 1: 'Differential corrected' },
 };
 
@@ -144,7 +147,11 @@ describe('exif.js: remaining formatter cases', () => {
 
   it('formats dates with either separator and ignores bad offsets and sub-seconds', () => {
     assert.equal(E.formatExifDate('2024-05-06T07:08:09', null, '-09:30'), '2024-05-06 07:08:09 (UTC-09:30)');
-    assert.equal(E.formatExifDate('2024:05:06 07:08:09', 'ab', 'Z'), '2024-05-06 07:08:09');
+    assert.equal(E.formatExifDate('2024:05:06 07:08:09', 'ab', 'Z'), '2024-05-06 07:08:09 (UTC)');
+    assert.equal(E.formatExifDate('2024:05:06 07:08:09', null, '2:00'), '2024-05-06 07:08:09 (time zone unknown)');
+    assert.equal(E.formatExifDate('2024:05:06 07:08'), '2024-05-06 07:08 (time zone unknown)');
+    assert.equal(E.formatExifDate('2024:05:06   :  :  '), '2024-05-06');
+    assert.equal(E.formatExifDate('2024:05:06 noon'), '2024:05:06 noon');
   });
 
   it('formats lenses and resolution with partly unknown values', () => {
@@ -188,6 +195,69 @@ describe('exif.js: remaining formatter cases', () => {
   });
 });
 
+describe('exif.js: values at the edges', () => {
+  it('shows shutter speeds people know, and nothing for absurd ones', () => {
+    for (const [t, text] of [
+      [1 / 8000, '1/8000 s'], [1 / 3, '1/3 s'], [0.5, '1/2 s'], [0.6, '0.6 s'], [0.77, '0.77 s'], [0.97, '0.97 s'], [1, '1 s'], [1.3, '1.3 s'], [30, '30 s'],
+      [0, null], [-1, null], [NaN, null], [Infinity, null], [1e30, null], [1e-30, null],
+    ]) assert.equal(E.formatExposureTime(t), text, String(t));
+    assert.equal(E.formatAperture(Infinity), null);
+    for (const apex of [-2000, -100, 100, 2000]) {
+      assert.equal(show('ShutterSpeedValue', apex), `${apex} APEX`);
+      assert.deepEqual(exif({ tag: 0x9201, type: T.SRATIONAL, value: [[apex, 1]] }), {});
+    }
+    assert.equal(show('ApertureValue', 2000), '2000 APEX');
+    assert.equal(show('ExposureTime', 1e30), '1e+30');
+  });
+
+  it('picks the ISO value a camera really used', () => {
+    const iso = (...pairs) => exif(...pairs.map(([tag, value]) => ({ tag, type: tag === 0x8827 ? T.SHORT : T.LONG, value }))).iso;
+    assert.equal(iso([0x8827, 400], [0x8832, 800]), '400');
+    assert.equal(iso([0x8827, 65534]), '65534');
+    assert.equal(iso([0x8827, 65535]), '65535 or higher');
+    assert.equal(iso([0x8827, 65535], [0x8831, 204800]), '204800');
+    assert.equal(iso([0x8827, 65535], [0x8831, 1], [0x8832, 2], [0x8833, 102400]), '102400');
+    assert.equal(iso([0x8827, 0], [0x8833, 0]), undefined);
+  });
+
+  it('keeps large fractions and rounds small exposure steps', () => {
+    for (const [n, text] of [[1234567.5, '1234567.5'], [5798.6577, '5798.658'], [-1234567.25, '-1234567.25'], [0.000123456789, '0.000123457'], [12.3456789, '12.3457']]) {
+      assert.equal(E.genericValue(n), text);
+    }
+    assert.equal(E.formatEv(-0.004), '0 EV');
+    assert.equal(E.formatEv(0.005), '+0.01 EV');
+  });
+
+  it('carries GPS seconds into minutes and hours', () => {
+    assert.equal(E.formatGpsTime([1, 2, 59.999]), '01:03:00');
+    assert.equal(E.formatGpsTime([1, 59, 60]), '02:00:00');
+    assert.equal(E.formatGpsTime([1, 30.5, 0]), '01:30:30');
+    assert.equal(E.formatGpsTime([23, 59, 59.999]), '23:59:59.99', 'not the next day');
+  });
+
+  it('says when GPS references are missing instead of guessing', () => {
+    const text = (tag, value) => ({ tag, type: T.ASCII, value });
+    const position = [rat(2, [33, 1], [0, 1], [0, 1]), rat(4, [70, 1], [0, 1], [0, 1])];
+    assert.deepEqual(gps(...position), {
+      latitudeDms: '33° 0′ 0.00″ (reference unknown)', longitudeDms: '70° 0′ 0.00″ (reference unknown)', coordinates: '33.000000, 70.000000 (reference unknown)',
+    });
+    const half = gps(...position, text(1, 's'), text(3, '?'));
+    assert.deepEqual([half.latitude, half.longitude, half.coordinates], [-33, undefined, '-33.000000, 70.000000 (reference unknown)']);
+    const north = (...ref) => gps(rat(0x11, [90, 1]), ...ref).direction;
+    assert.deepEqual([north(), north(text(0x10, 'T')), north(text(0x10, 'M'))], ['90° (reference unknown)', '90° (true north)', '90° (magnetic north)']);
+    const altitude = (ref) => gps({ tag: 5, type: T.BYTE, value: ref }, rat(6, [9, 1])).altitude;
+    assert.deepEqual([0, 1, 2, 3].map(altitude), ['9 m above sea level', '9 m below sea level', '9 m above sea level', '9 m below sea level']);
+  });
+
+  it('an infinite subject distance is shown as infinity', () => {
+    assert.match(raw(exifOf({ exif: [rat(0x9206, [0xffffffff, 1])] }), '0x9206'), /infinity/i);
+  });
+
+  it('an unknown subject distance (0) is not shown as 0 m', () => {
+    assert.notEqual(raw(exifOf({ exif: [rat(0x9206, [0, 10])] }), '0x9206'), '0 m');
+  });
+});
+
 describe('exif.js: interpretation fallbacks', () => {
   it('uses the recommended exposure index and 35 mm focal length when the main tags are missing', () => {
     assert.equal(exif({ tag: 0x8832, type: T.LONG, value: 800 }).iso, '800');
@@ -205,7 +275,6 @@ describe('exif.js: interpretation fallbacks', () => {
   });
 
   it('interprets southern and western positions, units, references and extras', () => {
-    const rat = (tag, ...v) => ({ tag, type: T.RATIONAL, value: v });
     const text = (tag, value) => ({ tag, type: T.ASCII, value });
     const g = gps(
       text(1, 'S'), rat(2, [33, 1], [51, 1], [2448, 100]), text(3, 'W'), rat(4, [70, 1], [30, 1], [0, 1]),

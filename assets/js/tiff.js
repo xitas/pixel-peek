@@ -134,7 +134,10 @@
         }
         budget -= total;
         try {
-          tags.set(tag, { type, count: n, value: readValue(type, n, valueOffset, tag) });
+          const tagEntry = { type, count: n, value: readValue(type, n, valueOffset, tag) };
+          // EXIF writes "infinity" as a fraction with this numerator.
+          if (type === 5 && n === 1 && u32(valueOffset) === 0xffffffff) tagEntry.infinite = true;
+          tags.set(tag, tagEntry);
         } catch (err) {
           /* skip unreadable entry */
         }

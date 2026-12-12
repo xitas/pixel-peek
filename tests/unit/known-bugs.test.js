@@ -37,56 +37,6 @@ const view = (result, name = 'a.png') => {
 };
 const POSITION = [rat(2, [33, 1], [0, 1], [0, 1]), rat(4, [70, 1], [0, 1], [0, 1])];
 
-describe('known bugs: EXIF and GPS values', () => {
-  bug('U26: a date without a time zone says so', async () => {
-    const r = await analyze(I.jpeg([J.exif(I.tiff({ ifd0: [], exif: [ascii(0x9003, '2024:05:06 07:08:09')] }))]));
-    assert.match(view(r).model.exifRows.find((x) => x.key === 'dateTaken').value, /time ?zone/i);
-  });
-  bug('U27: a date without a time uses the same format', () => {
-    assert.equal(E.formatExifDate('2024:05:06'), '2024-05-06');
-  });
-  bug('U28: ISO above 65,535 is read from the sensitivity tags', () => {
-    assert.equal(exif({ exif: [short(0x8827, 65535), short(0x8830, 2), { tag: 0x8832, type: T.LONG, value: 102400 }] }).fields.iso, '102400');
-  });
-  bug('U29: exposures just under a second are not shown as 1/1 s', () => {
-    assert.notEqual(E.formatExposureTime(0.97), '1/1 s');
-  });
-  bug('U30: an absurd APEX shutter speed is not shown as Infinity', () => {
-    assert.notEqual(exif({ exif: [{ tag: 0x9201, type: T.SRATIONAL, value: [[-2000, 1]] }] }).fields.shutterSpeed, 'Infinity s');
-  });
-  bug('U31: an APEX shutter speed too small to compute is not shown as null', () => {
-    assert.doesNotMatch(E.formatTagValue('ShutterSpeedValue', { value: 2000, count: 1 }, true), /null/);
-  });
-  bug('U32: an infinite subject distance is shown as infinity', () => {
-    assert.match(raw(exif({ exif: [rat(0x9206, [0xffffffff, 1])] }), '0x9206'), /infinity/i);
-  });
-  bug('U33: an unknown subject distance (0) is not shown as 0 m', () => {
-    assert.notEqual(raw(exif({ exif: [rat(0x9206, [0, 10])] }), '0x9206'), '0 m');
-  });
-  bug('U34: light source 16 has a name', () => {
-    assert.equal(E.enumText('LightSource', 16), 'Warm white fluorescent');
-  });
-  bug('U35: a tiny exposure compensation has no misleading sign', () => {
-    assert.equal(E.formatEv(0.001), '0 EV');
-  });
-  bug('U36: large fractions keep their whole part', () => {
-    assert.equal(B.fmtNum(1234567.5), '1234567.5');
-  });
-  bug('U37: GPS seconds never round up to 60', () => {
-    assert.doesNotMatch(E.formatGpsTime([1, 2, 59.999]), /:60/);
-  });
-  bug('U38: a position without hemisphere references is not claimed to be north and east', () => {
-    const g = gps(...POSITION);
-    assert.ok(!g || !/[NE]$/.test(g.latitudeDms + g.longitudeDms));
-  });
-  bug('U39: a direction without a reference is not claimed to be true north', () => {
-    assert.doesNotMatch(gps(rat(0x11, [90, 1])).direction, /true north/);
-  });
-  bug('U40: EXIF 3.0 altitude reference 3 is below the reference surface', () => {
-    assert.doesNotMatch(gps({ tag: 5, type: T.BYTE, value: 3 }, rat(6, [9, 1])).altitude, /above/);
-  });
-});
-
 describe('known bugs: format details', () => {
   bug('U41: a zero JFIF density is not shown as 0 dpi', async () => {
     assert.equal((await analyze(I.jpeg([J.jfif(1, 0, 0), J.sof()]))).resolution, null);

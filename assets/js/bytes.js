@@ -92,7 +92,9 @@
   function fmtNum(x) {
     if (!Number.isFinite(x)) return 'Undefined';
     if (Number.isInteger(x)) return String(x);
-    return String(Number(x.toPrecision(6)));
+    // Six digits, but always the whole part and three decimals of large values.
+    const wholeDigits = Math.max(1, Math.floor(Math.log10(Math.abs(x))) + 1);
+    return String(Number(x.toPrecision(Math.min(100, Math.max(6, wholeDigits + 3)))));
   }
 
   /** Whole numbers with separators, the same in every browser language. */
