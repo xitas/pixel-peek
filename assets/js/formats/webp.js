@@ -30,6 +30,7 @@
     let frames = 0;
     let duration = 0;
     let loop = null;
+    let truncated = false;
 
     const readCodec = (p, type, size) => {
       if (type === 'VP8 ' && size >= 10 && bytes[p + 3] === 0x9d && bytes[p + 4] === 0x01 && bytes[p + 5] === 0x2a) {
@@ -48,6 +49,7 @@
       const d = off + 8;
       if (d + size > len) {
         out.warnings.push(`The WebP file appears truncated inside the "${type.trim()}" chunk.`);
+        truncated = true;
         break;
       }
       noteChunk(chunks, type.trim());
@@ -93,6 +95,8 @@
       }
       off = d + size + (size & 1);
     }
+
+    if (!truncated && 8 + view.getUint32(4, true) > len) out.warnings.push('The WebP file is shorter than its header says; it may be truncated.');
 
     if (codec && codec.codec === 'VP8L') lossless = { alpha: codec.alpha };
     out.width = vp8x ? vp8x.width : codec ? codec.width : null;

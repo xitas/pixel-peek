@@ -25,7 +25,7 @@ describe('JPEG details', () => {
     assert.deepEqual(Object.keys(Jpeg.JPEG_SOF), Object.keys(names));
     for (const [marker, name] of Object.entries(names)) assert.equal(enc(await analyze(I.jpeg([J.sof(Number(marker))]))).Compression, name);
     assert.equal(enc(await analyze(I.jpeg([J.sof(0xc0)]))).Progressive, 'No');
-    assert.equal(enc(await analyze(I.jpeg([J.sof(0xca)]))).Progressive, 'Yes');
+    for (const marker of [0xc6, 0xca, 0xce]) assert.equal(enc(await analyze(I.jpeg([J.sof(marker)]))).Progressive, 'Yes');
   });
 
   it('names every chroma subsampling', () => {
@@ -37,7 +37,7 @@ describe('JPEG details', () => {
 
   it('estimates quality from 8-bit and 16-bit tables', async () => {
     const quality = async (...a) => enc(await analyze(I.jpeg([J.dqt(...a), J.sof()])))['Estimated quality'];
-    for (const q of [25, 40, 50, 75, 90, 95]) {
+    for (const q of [1, 2, 5, 10, 25, 40, 50, 75, 90, 95, 98, 99, 100]) {
       for (const wide of [false, true]) assert.equal(await quality(q, wide), `≈ ${q} (from quantization tables)`);
     }
     assert.equal(enc(await analyze(I.jpeg([J.sof()])))['Estimated quality'], undefined);
@@ -48,6 +48,8 @@ describe('JPEG details', () => {
     assert.equal(await res(1, 72, 96), '72 × 96 dpi');
     assert.equal(await res(2, 118, 118), '118 dots/cm');
     assert.equal(await res(0, 1, 1), null, 'unit 0 is an aspect ratio');
+    for (const zero of [[1, 0, 0], [1, 72, 0], [2, 0, 72]]) assert.equal(await res(...zero), null, 'a zero density says nothing');
+    for (const zero of [[0, 0], [2835, 0], [1, 1]]) assert.equal((await analyze(I.png({ before: [P.phys(...zero)] }))).resolution, null);
     const r = enc(await analyze(I.jpeg([J.adobe(9), J.mpf(), J.iptc(), J.sof()])));
     assert.equal(r['Adobe APP14 segment'], 'Transform 9');
     assert.equal(r['Multi-Picture Format'], 'Yes – file contains additional embedded images');
@@ -144,6 +146,37 @@ describe('TIFF file details', () => {
     assert.equal(r.colorDepth, '4-bit indexed');
     assert.equal(enc(r).Layout, 'Strips');
     assert.deepEqual((await run({ tag: 0x8773, type: T.UNDEFINED, value: new Uint8Array(9) })).icc, { description: null });
+  });
+});
+
+describe('damaged and odd files', () => {
+  it('warns once about every cut-off PNG, WebP and GIF', async () => {
+    const files = [
+      I.png({ before: [P.text('a', 'b'.repeat(50))] }),
+      W.riff([W.vp8x({ width: 4, height: 4, exif: true }), W.vp8(4, 4), W.chunk('EXIF', I.cameraExif())]),
+      I.gif({ comment: 'hello', frames: [{ delay: 1 }, { delay: 2 }] }),
+    ];
+    for (const whole of files) {
+      assert.deepEqual((await analyze(whole)).warnings, []);
+      // From after the main header to one byte short of the end.
+      for (let cut = 40; cut < whole.length; cut++) {
+        const { warnings } = await analyze(whole.subarray(0, cut));
+        assert.equal(warnings.length, 1, `cut at ${cut} of ${whole.length}: ${warnings}`);
+        assert.match(warnings[0], /truncated/);
+      }
+    }
+  });
+
+  it('describes unequal, many and unreadable TIFF depths', async () => {
+    const depth = async (bits, spp) => {
+      const r = await analyze(I.tiff({ ifd0: [[0x0100, 1], [0x0101, 1], [0x0102, bits], [0x0115, spp]].map(([tag, value]) => ({ tag, type: T.SHORT, value })) }));
+      return [r.colorDepth, r.bitsPerPixel];
+    };
+    assert.deepEqual(await depth([5, 6, 5], 3), ['16-bit (5 + 6 + 5 bits)', 16]);
+    assert.deepEqual(await depth([8, 8, 8], 3), ['24-bit (8 bits × 3 channels)', 24]);
+    assert.deepEqual(await depth([1, 2, 1, 1, 1, 1, 1, 1, 1], 9), ['10-bit (1 + 2 + 1 + 1 + 1 + 1 + 1 + 1 + … bits)', 10]);
+    assert.deepEqual(await depth(new Array(5000).fill(8), 3), [null, null]);
+    assert.deepEqual(await depth(0, 1), [null, null]);
   });
 });
 

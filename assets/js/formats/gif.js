@@ -61,7 +61,11 @@
       if (b === 0x3b) { complete = true; break; }
       if (b === 0x21) {
         const label = bytes[off + 1];
-        let p = off + 2;
+        const p = off + 2;
+        if (p + bytes[p] >= len || (label === 0xff && p + 16 > len)) {
+          off = len; // the block's fixed part is cut off
+          break;
+        }
         if (label === 0xf9 && bytes[p] >= 4) {
           const flags = bytes[p + 1];
           pendingDelay = view.getUint16(p + 2, true);
@@ -84,7 +88,10 @@
         }
         off = skipSubBlocks(p);
       } else if (b === 0x2c) {
-        if (off + 10 > len) break;
+        if (off + 10 > len) {
+          off = len;
+          break;
+        }
         frames++;
         delay += pendingDelay;
         pendingDelay = 0;

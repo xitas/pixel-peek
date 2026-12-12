@@ -37,47 +37,6 @@ const view = (result, name = 'a.png') => {
 };
 const POSITION = [rat(2, [33, 1], [0, 1], [0, 1]), rat(4, [70, 1], [0, 1], [0, 1])];
 
-describe('known bugs: format details', () => {
-  bug('U41: a zero JFIF density is not shown as 0 dpi', async () => {
-    assert.equal((await analyze(I.jpeg([J.jfif(1, 0, 0), J.sof()]))).resolution, null);
-  });
-  bug('U42: a zero PNG density is not shown as 0 dpi', async () => {
-    assert.equal((await analyze(I.png({ before: [P.phys(0, 0)] }))).resolution, null);
-  });
-  bug('U43: JPEG quality 100 is estimated as 100', async () => {
-    assert.match(enc(await analyze(I.jpeg([J.dqt(100), J.sof()])))['Estimated quality'], /≈ 100/);
-  });
-  bug('U44: low JPEG quality is not overestimated', async () => {
-    const q = Number(/\d+/.exec(enc(await analyze(I.jpeg([J.dqt(5), J.sof()])))['Estimated quality'])[0]);
-    assert.ok(q <= 7, `quality 5 is estimated as ${q}`);
-  });
-  bug('U45: differential progressive JPEG is marked progressive', async () => {
-    assert.equal(enc(await analyze(I.jpeg([J.sof(0xc6)]))).Progressive, 'Yes');
-  });
-  bug('U46: a PNG cut off between chunks gets a warning', async () => {
-    assert.equal((await analyze(I.png().subarray(0, -12))).warnings.length, 1);
-  });
-  bug('U47: a WebP cut off between chunks gets a warning', async () => {
-    const whole = W.riff([W.vp8x({ width: 4, height: 4, exif: true }), W.vp8(4, 4), W.chunk('EXIF', I.cameraExif())]);
-    assert.equal((await analyze(whole.subarray(0, 12 + 18 + 26))).warnings.length, 1);
-  });
-  bug('U48: a GIF cut off inside a frame header gets a warning', async () => {
-    // 13-byte header, 4-color table, then 5 of the 10 frame header bytes.
-    assert.equal((await analyze(I.gif().subarray(0, 13 + 12 + 5))).warnings.length, 1);
-  });
-  bug('U49: an unreadable TIFF bit depth is not shown as [object Object]', async () => {
-    const r = await analyze(I.tiff({ ifd0: [short(0x0100, 1), short(0x0101, 1), short(0x0102, new Array(5000).fill(8))] }));
-    assert.doesNotMatch(r.colorDepth, /object/);
-  });
-  bug('U50: unequal TIFF channel depths are not shown as equal', async () => {
-    const r = await analyze(I.tiff({ ifd0: [short(0x0100, 1), short(0x0101, 1), short(0x0102, [5, 6, 5]), short(0x0115, 3)] }));
-    assert.notEqual(r.colorDepth, '16-bit (5 bits × 3 channels)');
-  });
-  bug('U51: the message for videos reads correctly', async () => {
-    await assert.rejects(analyze(I.concat([0, 0, 0, 24], 'ftypisom', [0, 0, 0, 0])), (err) => !/^This video\/ISO-media files/.test(err.message));
-  });
-});
-
 describe('known bugs: page text and export', () => {
   bug('U52: sizes just under 1 MB are not shown as 1024.0 KB', () => {
     assert.equal(V.formatBytes(1024 * 1024 - 1), '1.00 MB');

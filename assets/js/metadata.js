@@ -54,7 +54,7 @@
     const ftyp = ascii(bytes, 4, 4) === 'ftyp' ? ascii(bytes, 8, 4) : '';
     if (/^(heic|heix|hevc|hevx|heim|heis|mif1|msf1)$/.test(ftyp)) return 'HEIC/HEIF';
     if (/^avi[fs]$/.test(ftyp)) return 'AVIF';
-    if (ftyp) return 'This video/ISO-media';
+    if (ftyp) return 'Video and other MP4-type';
     if (bytes[0] === 0x42 && bytes[1] === 0x4d) return 'BMP';
     if (bytes[0] === 0 && bytes[1] === 0 && (bytes[2] === 1 || bytes[2] === 2) && bytes[3] === 0) return 'ICO/CUR';
     if (ascii(bytes, 0, 4) === '8BPS') return 'Photoshop (PSD)';

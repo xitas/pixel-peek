@@ -19,7 +19,7 @@ describe('analyze: public API', () => {
     const cases = [
       [I.concat([0, 0, 0, 24], 'ftypheic', [0, 0, 0, 0]), 'HEIC/HEIF'],
       [I.concat([0, 0, 0, 24], 'ftypavif', [0, 0, 0, 0]), 'AVIF'],
-      [I.concat([0, 0, 0, 24], 'ftypisom', [0, 0, 0, 0]), 'This video/ISO-media'],
+      [I.concat([0, 0, 0, 24], 'ftypisom', [0, 0, 0, 0]), 'Video and other MP4-type'],
       [I.concat('BM', new Uint8Array(20)), 'BMP'],
       [I.concat([0, 0, 1, 0], new Uint8Array(20)), 'ICO/CUR'],
       [I.concat('8BPS', new Uint8Array(20)), 'Photoshop (PSD)'],

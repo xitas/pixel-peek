@@ -28,12 +28,27 @@
     0xcf: 'Differential lossless, arithmetic',
   };
 
-  // IJG reference luminance quantization table (order is irrelevant: only the sum is used).
-  const STD_LUMA_SUM = [
+  const PROGRESSIVE_SOF = new Set([0xc2, 0xc6, 0xca, 0xce]);
+
+  // IJG reference luminance quantization table (order is irrelevant: only sums are used).
+  const STD_LUMA = [
     16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55, 14, 13, 16, 24, 40, 57, 69, 56,
     14, 17, 22, 29, 51, 87, 80, 62, 18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81, 104, 113, 92,
     49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99,
-  ].reduce((a, b) => a + b, 0);
+  ];
+
+  /** The table sum libjpeg produces at each quality 1-100, with its clamping at both ends. */
+  const qualitySums = (max) =>
+    Array.from({ length: 100 }, (_, i) => {
+      const scale = i + 1 < 50 ? Math.floor(5000 / (i + 1)) : 200 - (i + 1) * 2;
+      return STD_LUMA.reduce((sum, v) => sum + Math.max(1, Math.min(max, Math.floor((v * scale + 50) / 100))), 0);
+    });
+  const QUALITY_SUMS = { 8: qualitySums(255), 16: qualitySums(32767) };
+
+  function estimateQuality(tableSum, bits) {
+    const distance = QUALITY_SUMS[bits].map((s) => Math.abs(s - tableSum));
+    return distance.indexOf(Math.min(...distance)) + 1;
+  }
 
   function chromaSubsampling(components) {
     if (components.length !== 3) return null;
@@ -55,6 +70,7 @@
     let jfif = null;
     let adobeTransform = null;
     let lumaQuantSum = null;
+    let lumaQuantBits = 8;
     let hasMpf = false;
     let hasIptc = false;
 
@@ -118,7 +134,10 @@
             sum += pq ? view.getUint16(p) : bytes[p];
             p += pq ? 2 : 1;
           }
-          if (tq === 0 && lumaQuantSum === null) lumaQuantSum = sum;
+          if (tq === 0 && lumaQuantSum === null) {
+            lumaQuantSum = sum;
+            lumaQuantBits = pq ? 16 : 8;
+          }
         }
       } else if (JPEG_SOF[marker] && !sof && dLen >= 6) {
         const n = bytes[d + 5];
@@ -155,7 +174,7 @@
         ? `${sof.precision}-bit grayscale`
         : `${sof.precision * n}-bit (${sof.precision} bits × ${n} channels)`;
       out.encoding.push(['Compression', JPEG_SOF[sof.marker]]);
-      out.encoding.push(['Progressive', sof.marker === 0xc2 || sof.marker === 0xca ? 'Yes' : 'No']);
+      out.encoding.push(['Progressive', PROGRESSIVE_SOF.has(sof.marker) ? 'Yes' : 'No']);
       out.encoding.push(['Components', `${n} (${model})`]);
       const ss = chromaSubsampling(sof.components);
       if (ss) out.encoding.push(['Chroma subsampling', ss]);
@@ -165,13 +184,11 @@
     }
 
     if (lumaQuantSum) {
-      const scale = (lumaQuantSum * 100) / STD_LUMA_SUM;
-      const q = scale <= 100 ? (200 - scale) / 2 : 5000 / scale;
-      out.encoding.push(['Estimated quality', `≈ ${Math.max(1, Math.min(100, Math.round(q)))} (from quantization tables)`]);
+      out.encoding.push(['Estimated quality', `≈ ${estimateQuality(lumaQuantSum, lumaQuantBits)} (from quantization tables)`]);
     }
     if (jfif) {
       out.encoding.push(['JFIF version', jfif.version]);
-      if (jfif.units === 1 || jfif.units === 2) {
+      if ((jfif.units === 1 || jfif.units === 2) && jfif.x > 0 && jfif.y > 0) {
         const u = jfif.units === 1 ? 'dpi' : 'dots/cm';
         out.jfifResolution = jfif.x === jfif.y ? `${jfif.x} ${u}` : `${jfif.x} × ${jfif.y} ${u}`;
       }
@@ -194,7 +211,7 @@
   }
 
   const api = {
-    parse: parseJpeg, JPEG_SOF, chromaSubsampling,
+    parse: parseJpeg, JPEG_SOF, chromaSubsampling, estimateQuality,
   };
 
   global.PixelPeekJpeg = api;

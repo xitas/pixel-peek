@@ -75,6 +75,7 @@
     let hasTrns = false;
     let idatCount = 0;
     let sawEnd = false;
+    let truncated = false;
 
     while (off + 12 <= len) {
       const cLen = view.getUint32(off);
@@ -82,6 +83,7 @@
       const d = off + 8;
       if (d + cLen + 4 > len) {
         out.warnings.push(`The PNG file appears truncated inside the "${type}" chunk.`);
+        truncated = true;
         break;
       }
       noteChunk(chunkOrder, type);
@@ -124,7 +126,7 @@
           if (cLen >= 9 && bytes[d + 8] === 1) {
             const x = Math.round(view.getUint32(d) * 0.0254);
             const y = Math.round(view.getUint32(d + 4) * 0.0254);
-            out.pngResolution = x === y ? `${x} dpi` : `${x} × ${y} dpi`;
+            if (x > 0 && y > 0) out.pngResolution = x === y ? `${x} dpi` : `${x} × ${y} dpi`;
           } else if (cLen >= 9) {
             out.encoding.push(['Pixel aspect (pHYs)', `${view.getUint32(d)}:${view.getUint32(d + 4)}`]);
           }
@@ -187,6 +189,7 @@
       off = d + cLen + 4;
     }
 
+    if (!sawEnd && !truncated) out.warnings.push('The PNG end marker is missing; the file may be truncated.');
     if (budget.exceeded) out.warnings.push('Some compressed text was skipped because this file holds more than 32 MB of it.');
     if (!ihdr) throw new Error('missing IHDR header chunk');
     out.width = ihdr.width;
