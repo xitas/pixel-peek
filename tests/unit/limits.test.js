@@ -1,0 +1,99 @@
+'use strict';
+/* Every safety limit, exactly at the limit and one over it. */
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const zlib = require('node:zlib');
+const I = require('../helpers/images.js');
+const MD = require('../helpers/load.js').metadata();
+const B = require('../../assets/js/bytes.js');
+const TIFF = require('../../assets/js/tiff.js');
+const E = require('../../assets/js/exif.js');
+const V = require('../../assets/js/view.js');
+const { parseIcc } = require('../../assets/js/icc.js');
+const { parseXmp } = require('../../assets/js/xmp.js');
+
+const { T, P } = I;
+const CUT = '… [truncated]';
+const analyze = (u8) => MD.analyze(Uint8Array.from(u8).buffer);
+const parse = (opts) => {
+  const u8 = I.tiff(opts);
+  return TIFF.parseTiff(u8.buffer, 0, u8.length);
+};
+const one = { tag: 1, type: T.SHORT, value: 1 };
+
+describe('limits: at and just over', () => {
+  it('directory entries (1,024)', () => {
+    const read = (n) => parse({ ifd0: Array.from({ length: n }, (_, i) => ({ ...one, tag: 0x1000 + i })) }).ifd0.tags;
+    assert.equal(read(1024).size, 1024);
+    assert.equal(read(1025).size, 1024);
+    assert.equal(read(1025).has(0x1000 + 1024), false);
+  });
+
+  it('array values (4,096)', () => {
+    const read = (n) => TIFF.getTag(parse({ ifd0: [{ tag: 1, type: T.SHORT, value: new Array(n).fill(7) }] }).ifd0, 1);
+    assert.equal(read(4096).length, 4096);
+    assert.deepEqual(read(4097), { omitted: true, count: 4097 });
+  });
+
+  it('directories (512)', () => {
+    // `pages` counts the directories after the first one.
+    assert.equal(parse({ ifd0: [one], pages: 510 }).directoryCount, 511);
+    assert.equal(parse({ ifd0: [one], pages: 511 }).directoryCount, 512);
+    assert.equal(parse({ ifd0: [one], pages: 512 }).directoryCount, 512);
+  });
+
+  it('inflated bytes (8 MB), for helpers, zTXt and iCCP', async () => {
+    const size = B.MAX_INFLATED_BYTES;
+    assert.equal((await B.inflate(zlib.deflateSync(Buffer.alloc(size)))).length, size);
+    assert.equal(await B.inflate(zlib.deflateSync(Buffer.alloc(size + 1))), null);
+    const ztxt = async (n) => (await analyze(I.png({ before: [P.ztxt('k', 'a'.repeat(n))] }))).text[0].value;
+    assert.ok((await ztxt(size)).startsWith('aaa'));
+    assert.equal(await ztxt(size + 1), '(compressed text could not be decoded in this browser)');
+    const big = new Uint8Array(size + 1);
+    big.set(I.icc());
+    assert.deepEqual((await analyze(I.png({ before: [P.iccp('Name', big)] }))).icc, { description: 'Name' });
+    assert.equal((await analyze(I.png({ before: [P.iccp('Name', big.subarray(0, size))] }))).icc.description, 'PixelPeek Test RGB');
+  });
+
+  it('text length (20,000) in PNG text and JPEG and GIF comments', async () => {
+    const read = [
+      (s) => I.png({ before: [P.text('k', s)] }),
+      (s) => I.jpeg([I.J.com(s), I.J.sof()]),
+      (s) => I.gif({ comment: s }),
+    ];
+    for (const make of read) {
+      assert.equal((await analyze(make('x'.repeat(20000)))).text[0].value, 'x'.repeat(20000));
+      assert.equal((await analyze(make('x'.repeat(20001)))).text[0].value, 'x'.repeat(20000) + CUT);
+    }
+  });
+
+  it('raw tag text (2,000) and XMP fields (1,000)', () => {
+    const raw = (n) => E.listTags(parse({ ifd0: [{ tag: 0x010e, type: T.ASCII, value: 'd'.repeat(n) }] }).ifd0, E.IFD0_TAGS, true)[0].value;
+    assert.equal(raw(2000), 'd'.repeat(2000));
+    assert.equal(raw(2001), 'd'.repeat(2000) + CUT);
+    const xmp = (n) => parseXmp(`<x xmp:CreatorTool="${'a'.repeat(n)}"/>`).fields[0].value;
+    assert.equal(xmp(1000), 'a'.repeat(1000));
+    assert.equal(xmp(1001), 'a'.repeat(1000) + CUT);
+  });
+
+  it('ICC tags (256)', () => {
+    const profile = (index) => {
+      const p = new Uint8Array(132 + 300 * 12 + 40);
+      p.set(I.bytes('acsp'), 36);
+      p.set(I.be32(300), 128);
+      const at = 132 + 300 * 12;
+      p.set(I.concat('desc', I.be32(at), I.be32(17)), 132 + index * 12);
+      p.set(I.concat('desc', I.be32(0), I.be32(5), 'Deep', 0), at);
+      return parseIcc(p).description;
+    };
+    assert.equal(profile(255), 'Deep', 'tag number 256 is read');
+    assert.equal(profile(256), null, 'tag number 257 is not');
+  });
+
+  it('file size (100 MB)', () => {
+    const check = (size) => V.validateFile({ name: 'a.png', size, type: '' });
+    assert.equal(check(V.MAX_FILE_SIZE), null);
+    assert.match(check(V.MAX_FILE_SIZE + 1), /maximum supported size/);
+    assert.equal(V.LARGE_FILE_SIZE, 25 * 1024 * 1024);
+  });
+});
