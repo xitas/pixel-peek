@@ -12,7 +12,11 @@ const V = require('../../assets/js/view.js');
 const { parseIcc } = require('../../assets/js/icc.js');
 const { parseXmp } = require('../../assets/js/xmp.js');
 
-const { T, P } = I;
+const { T, J, P } = I;
+const ascii = (tag, value) => ({ tag, type: T.ASCII, value });
+const short = (tag, value) => ({ tag, type: T.SHORT, value });
+const enc = (r) => Object.fromEntries(r.encoding);
+const exif = (opts) => E.interpretExif(parse({ ifd0: [], ...opts }));
 const CUT = '… [truncated]';
 const analyze = (u8) => MD.analyze(Uint8Array.from(u8).buffer);
 const parse = (opts) => {
@@ -96,4 +100,31 @@ describe('limits: at and just over', () => {
     assert.match(check(V.MAX_FILE_SIZE + 1), /maximum supported size/);
     assert.equal(V.LARGE_FILE_SIZE, 25 * 1024 * 1024);
   });
+});
+
+describe('limits: hostile files', () => {
+  it('TIFF entries sharing the same bytes do not multiply memory use', () => {
+    const imageData = new Uint8Array(64 * 1024);
+    const ifd0 = Array.from({ length: 1000 }, (_, i) => ({ tag: 0xc000 + i, type: T.UNDEFINED, count: 65000, offset: 8 }));
+    const result = parse({ ifd0, imageData });
+    assert.deepEqual(result.warnings, ['Some tags were skipped because many of them point at the same data.']);
+    const { tags } = result.ifd0;
+    const buffers = new Set([...tags.values()].map((e) => e.value.buffer).filter(Boolean));
+    const held = [...buffers].reduce((n, b) => n + b.byteLength, 0);
+    assert.ok(held < 1024 * 1024, `a 78 KB file makes the parser hold ${Math.round(held / 1048576)} MB`);
+  });
+
+  it('skipping directory entries over the limit adds a warning', async () => {
+    const ifd0 = Array.from({ length: 1025 }, (_, i) => short(0x1000 + i, 1));
+    const r = await analyze(I.tiff({ ifd0: [short(0x0100, 1), short(0x0101, 1), ...ifd0] }));
+    assert.deepEqual(r.warnings, ['Only the first 1,024 of 1,027 tags in a directory were read.']);
+    assert.deepEqual((await analyze(I.tiff({ ifd0: ifd0.slice(0, 1024) }))).warnings, []);
+  });
+
+  it('a page count cut off at the limit is not shown as exact', async () => {
+    const pages = async (n) => enc(await analyze(I.tiff({ ifd0: [short(0x0100, 1), short(0x0101, 1)], pages: n - 1 })))['Image directories (pages)'];
+    assert.deepEqual([await pages(511), await pages(512), await pages(513)], ['511', '512', '512 or more pages']);
+  });
+
+  // @@fixed
 });

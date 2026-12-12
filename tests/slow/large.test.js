@@ -56,7 +56,7 @@ describe('large files', () => {
       pages: 600,
     }), 5000);
     assert.equal(r.width, 10000);
-    assert.equal(Object.fromEntries(r.encoding)['Image directories (pages)'], '512', 'MAX_DIRECTORIES caps the page walk');
+    assert.equal(Object.fromEntries(r.encoding)['Image directories (pages)'], '512 or more pages', 'MAX_DIRECTORIES caps the page walk');
   });
 
   it('EXIF with 65,535 declared entries and huge arrays stays capped', async () => {

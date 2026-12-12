@@ -126,6 +126,7 @@
     }
 
     if (out.tiff) {
+      out.warnings.push(...out.tiff.warnings);
       try {
         out.exif = interpretExif(out.tiff);
         out.gps = interpretGps(out.tiff.gps);

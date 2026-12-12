@@ -47,6 +47,9 @@
     return String(Number(x.toPrecision(6)));
   }
 
+  /** Whole numbers with separators, the same in every browser language. */
+  const fmtInt = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
+
   function first(v) {
     return Array.isArray(v) || ArrayBuffer.isView(v) ? v[0] : v;
   }
@@ -109,7 +112,7 @@
   }
 
   const api = {
-    utf8, latin1, MAX_TEXT_LENGTH, MAX_INFLATED_BYTES, ascii, cleanText, truncate, round, fmtNum, first, num,
+    utf8, latin1, MAX_TEXT_LENGTH, MAX_INFLATED_BYTES, ascii, cleanText, truncate, round, fmtNum, fmtInt, first, num,
     str, pad2, indexOfByte, isPrintable, inflate,
   };
 

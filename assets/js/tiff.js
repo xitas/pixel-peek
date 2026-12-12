@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  const { utf8, ascii, cleanText, num } = global.PixelPeekBytes || require('./bytes.js');
+  const { utf8, ascii, cleanText, num, fmtInt } = global.PixelPeekBytes || require('./bytes.js');
 
   /* ================================================================== *
    * TIFF / EXIF structure reader
@@ -21,6 +21,11 @@
   const MAX_IFD_ENTRIES = 1024;
   const MAX_ARRAY_VALUES = 4096;
   const MAX_DIRECTORIES = 512;
+  // Entries of a sound file never overlap, so their values add up to less than
+  // the file. Damaged or hostile files can point many entries at the same bytes;
+  // twice the file size plus some slack stops them from multiplying memory.
+  const VALUE_BUDGET_FACTOR = 2;
+  const VALUE_BUDGET_SLACK = 64 * 1024;
 
   function getTag(ifd, tag) {
     const entry = ifd && ifd.tags.get(tag);
@@ -43,6 +48,8 @@
     const u16 = (o) => view.getUint16(o, le);
     const u32 = (o) => view.getUint32(o, le);
     const visited = new Set();
+    const warnings = [];
+    let budget = len * VALUE_BUDGET_FACTOR + VALUE_BUDGET_SLACK;
 
     function readValue(type, count, off) {
       const abs = start + off;
@@ -86,12 +93,22 @@
       return count === 1 ? values[0] : values;
     }
 
+    const isReadable = (offset) => offset >= 8 && offset + 2 <= len && !visited.has(offset);
+
+    function nextOf(offset) {
+      const nextPos = offset + 2 + u16(offset) * 12;
+      return nextPos + 4 <= len ? u32(nextPos) : 0;
+    }
+
     function readIfd(offset) {
-      if (!offset || offset < 8 || offset + 2 > len || visited.has(offset)) return null;
+      if (!isReadable(offset)) return null;
       visited.add(offset);
       const count = u16(offset);
       const tags = new Map();
       const limit = Math.min(count, MAX_IFD_ENTRIES);
+      // Entries that are declared but lie past the end of the data don't count as skipped.
+      const present = Math.min(count, Math.floor((len - offset - 2) / 12));
+      if (present > limit) warnings.push(`Only the first ${fmtInt(limit)} of ${fmtInt(present)} tags in a directory were read.`);
       for (let i = 0; i < limit; i++) {
         const entry = offset + 2 + i * 12;
         if (entry + 12 > len) break;
@@ -104,15 +121,19 @@
         if (total > len) continue;
         const valueOffset = total <= 4 ? entry + 8 : u32(entry + 8);
         if (valueOffset + total > len) continue;
+        if (total > budget) {
+          warnings.push('Some tags were skipped because many of them point at the same data.');
+          budget = 0;
+          break;
+        }
+        budget -= total;
         try {
           tags.set(tag, { type, count: n, value: readValue(type, n, valueOffset) });
         } catch (err) {
           /* skip unreadable entry */
         }
       }
-      const nextPos = offset + 2 + count * 12;
-      const next = nextPos + 4 <= len ? u32(nextPos) : 0;
-      return { tags, next };
+      return { tags, next: nextOf(offset) };
     }
 
     const ifd0 = readIfd(u32(4));
@@ -126,13 +147,16 @@
     const ifd1 = readIfd(ifd0.next);
 
     let directoryCount = 1;
-    let cursor = ifd1;
-    while (cursor && directoryCount < MAX_DIRECTORIES) {
+    let next = ifd1 ? ifd1.next : 0;
+    if (ifd1) directoryCount++;
+    // Further directories (pages) are only counted; their tags are never shown.
+    while (isReadable(next) && directoryCount < MAX_DIRECTORIES) {
+      visited.add(next);
       directoryCount++;
-      cursor = readIfd(cursor.next);
+      next = nextOf(next);
     }
 
-    return { littleEndian: le, ifd0, exif, gps, ifd1, directoryCount };
+    return { littleEndian: le, ifd0, exif, gps, ifd1, directoryCount, hasMoreDirectories: isReadable(next), warnings };
   }
 
   /** Parse an EXIF block (with or without the "Exif\0\0" prefix) into out.tiff; failures become warnings. */
@@ -148,7 +172,7 @@
   }
 
   const api = {
-    TYPE_SIZES, MAX_IFD_ENTRIES, MAX_ARRAY_VALUES, MAX_DIRECTORIES, getTag, parseTiff, tiffFromBytes,
+    TYPE_SIZES, MAX_IFD_ENTRIES, MAX_ARRAY_VALUES, MAX_DIRECTORIES, VALUE_BUDGET_FACTOR, VALUE_BUDGET_SLACK, getTag, parseTiff, tiffFromBytes,
   };
 
   global.PixelPeekTiff = api;

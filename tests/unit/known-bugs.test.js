@@ -38,14 +38,6 @@ const view = (result, name = 'a.png') => {
 const POSITION = [rat(2, [33, 1], [0, 1], [0, 1]), rat(4, [70, 1], [0, 1], [0, 1])];
 
 describe('known bugs: hangs and memory', () => {
-  bug('U4: TIFF entries sharing the same bytes do not multiply memory use', () => {
-    const imageData = new Uint8Array(64 * 1024);
-    const ifd0 = Array.from({ length: 1000 }, (_, i) => ({ tag: 0xc000 + i, type: T.UNDEFINED, count: 65000, offset: 8 }));
-    const { tags } = parse({ ifd0, imageData }).ifd0;
-    const buffers = new Set([...tags.values()].map((e) => e.value.buffer).filter(Boolean));
-    const held = [...buffers].reduce((n, b) => n + b.byteLength, 0);
-    assert.ok(held < 1024 * 1024, `a 78 KB file makes the parser hold ${Math.round(held / 1048576)} MB`);
-  });
   bug('U5: inflated data is capped per file, not only per chunk', async () => {
     const chunk = P.ztxt('k', 'a'.repeat(B.MAX_INFLATED_BYTES));
     const r = await analyze(I.png({ before: new Array(12).fill(chunk) }));
@@ -68,13 +60,6 @@ describe('known bugs: hangs and memory', () => {
   });
   bug('U10: PNG text keywords are capped (the format allows 79 characters)', async () => {
     assert.ok((await analyze(I.png({ before: [P.text('k'.repeat(50000), 'v')] }))).text[0].key.length < 25000);
-  });
-  bug('U11: skipping directory entries over the limit adds a warning', async () => {
-    const ifd0 = Array.from({ length: 1025 }, (_, i) => short(0x1000 + i, 1));
-    assert.equal((await analyze(I.tiff({ ifd0: [short(0x0100, 1), short(0x0101, 1), ...ifd0] }))).warnings.length, 1);
-  });
-  bug('U12: a page count cut off at the limit is not shown as exact', async () => {
-    assert.notEqual(enc(await analyze(I.tiff({ ifd0: [short(0x0100, 1), short(0x0101, 1)], pages: 600 })))['Image directories (pages)'], '512');
   });
 });
 
