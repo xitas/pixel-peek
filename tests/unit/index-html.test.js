@@ -20,6 +20,13 @@ function existsExactCase(rel) {
 }
 
 describe('index.html', () => {
+  it('stores nothing but the theme, under the pixel-peek. prefix', () => {
+    const js = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? js(path.join(dir, e.name)) : fs.readFileSync(path.join(dir, e.name), 'utf8')));
+    for (const source of js(path.join(ROOT, 'assets', 'js'))) assert.doesNotMatch(source, /localStorage|sessionStorage|indexedDB|caches\.|document\.cookie/);
+    assert.match(html, /var KEY = 'pixel-peek\.theme';/);
+    assert.deepEqual([...html.matchAll(/(?:localStorage|sessionStorage)\.\w+\((\w+)/g)].map((m) => m[1]), ['KEY', 'KEY', 'KEY']);
+  });
+
   it('keeps the Content-Security-Policy unchanged', () => {
     const m = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]*)">/);
     assert.ok(m, 'CSP meta tag present');
@@ -28,7 +35,7 @@ describe('index.html', () => {
   });
 
   it('references only relative, existing, case-correct local files', () => {
-    const refs = [...html.matchAll(/\s(?:src|href)="([^"#]+)"/g)].map((m) => m[1]).filter((r) => r !== './');
+    const refs = [...html.matchAll(/\s(?:src|href)="([^"#]+)"/g)].map((m) => m[1]);
     assert.ok(refs.length >= 4);
     for (const ref of refs) {
       assert.doesNotMatch(ref, /^(?:[a-z]+:|\/)/i, `${ref} must be relative`);
@@ -36,9 +43,13 @@ describe('index.html', () => {
     }
   });
 
-  it('loads plain scripts (no modules, no external sources)', () => {
-    const scripts = [...html.matchAll(/<script\b([^>]*)>/g)].map((m) => m[1]);
+  it('loads plain scripts (no modules, no external sources), and one inline for the theme', () => {
+    const all = [...html.matchAll(/<script\b([^>]*)>/g)].map((m) => m[1]);
+    const scripts = all.filter((attrs) => attrs !== '');
     assert.ok(scripts.length >= 2);
+    assert.equal(all.length - scripts.length, 1, 'one inline script');
+    const inline = html.indexOf('<script>');
+    assert.ok(inline > html.indexOf('name="theme-color"') && inline < html.indexOf('rel="stylesheet"'), 'in the head, before the styles');
     for (const attrs of scripts) {
       assert.match(attrs, /\ssrc="[^"]+\.js"/);
       assert.doesNotMatch(attrs, /type=|async|defer|module/);

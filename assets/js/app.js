@@ -295,6 +295,12 @@
       toast('Metadata JSON downloaded');
     });
 
+    const themeInputs = [...document.querySelectorAll('#theme-switch input')];
+    for (const input of themeInputs) {
+      input.checked = input.value === window.PixelPeekTheme.get();
+      input.addEventListener('change', () => window.PixelPeekTheme.set(input.value));
+    }
+
     // Window-wide drag & drop (works on the landing page and the results view).
     let dragDepth = 0;
     window.addEventListener('dragenter', (e) => {

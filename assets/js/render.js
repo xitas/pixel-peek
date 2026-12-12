@@ -163,7 +163,7 @@
         { class: 'card-header' },
         h('span', { class: 'card-icon', icon }),
         h('div', { class: 'card-heading' }, h('h3', { id: `${id}-title`, text: title }), subtitle && h('p', { class: 'card-subtitle', text: subtitle })),
-        badge && h('span', { class: `badge badge-${badge.tone || 'neutral'}`, text: badge.text }),
+        badge && h('span', { class: `badge badge-${badge.tone || 'neutral'}` }, badge.icon && h('span', { class: 'btn-icon', icon: badge.icon }), h('span', { text: badge.text })),
       ),
       children,
     );
@@ -317,7 +317,7 @@
           title: 'GPS information',
           icon: 'pin',
           subtitle: 'Location embedded in the file',
-          badge: result.gps.coordinates ? { tone: 'warn', text: 'Location data' } : null,
+          badge: result.gps.coordinates ? { tone: 'warn', icon: 'pin', text: 'Location data' } : null,
           children: [
             result.gps.coordinates ? notice('warn', 'This image reveals where it was taken. Consider removing location data before sharing it publicly. Coordinates are shown here only – they are never sent anywhere.') : null,
             kvList(model.gps),

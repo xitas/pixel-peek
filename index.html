@@ -9,6 +9,38 @@
   <title>PixelPeek – Image Metadata Viewer</title>
   <meta name="description" content="Inspect image metadata – EXIF, GPS, camera details, color profiles and encoding – entirely in your browser. Nothing is uploaded.">
   <meta name="theme-color" content="#ffffff">
+  <script>
+    // Sets the theme before the first paint, so the wrong one never flashes.
+    // Only this choice is ever stored; "system" follows the device and stores nothing.
+    window.PixelPeekTheme = (function () {
+      var KEY = 'pixel-peek.theme';
+      var system = window.matchMedia('(prefers-color-scheme: dark)');
+      var choice = 'system';
+      try {
+        var stored = localStorage.getItem(KEY);
+        if (stored === 'light' || stored === 'dark') choice = stored;
+      } catch (err) { /* storage is blocked: follow the device */ }
+
+      function apply() {
+        var dark = choice === 'dark' || (choice === 'system' && system.matches);
+        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+        document.querySelector('meta[name="theme-color"]').content = dark ? '#1c1c1c' : '#ffffff';
+      }
+
+      function set(value) {
+        choice = value === 'light' || value === 'dark' ? value : 'system';
+        try {
+          if (choice === 'system') localStorage.removeItem(KEY);
+          else localStorage.setItem(KEY, choice);
+        } catch (err) { /* the choice still applies until the page closes */ }
+        apply();
+      }
+
+      system.addEventListener('change', apply);
+      apply();
+      return { get: function () { return choice; }, set: set };
+    })();
+  </script>
   <link rel="icon" href="assets/img/logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/css/style.css">
 </head>
@@ -17,15 +49,21 @@
 
   <header class="site-header">
     <div class="container header-inner">
-      <a class="brand" href="./" aria-label="PixelPeek – start over">
+      <a class="brand" href="index.html" aria-label="PixelPeek – start over">
         <img src="assets/img/logo.svg" width="32" height="32" alt="">
         <span class="brand-name">PixelPeek</span>
       </a>
       <p class="tagline">Explore your image metadata.</p>
-      <span class="privacy-badge" title="Images are read by your browser only. Nothing is uploaded or stored.">
+      <span class="privacy-badge" title="Images are read by your browser only. They are never uploaded or stored.">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
         100% Private – Processed Locally
       </span>
+      <fieldset class="theme-switch" id="theme-switch">
+        <legend class="visually-hidden">Theme</legend>
+        <label><input type="radio" name="theme" value="system" checked><span>System</span></label>
+        <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+        <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+      </fieldset>
     </div>
   </header>
 
@@ -48,15 +86,16 @@
         <input type="file" id="file-input" class="visually-hidden" tabindex="-1" aria-hidden="true"
                accept=".jpg,.jpeg,.jpe,.jfif,.png,.apng,.webp,.gif,.tif,.tiff,image/jpeg,image/png,image/webp,image/gif,image/tiff">
       </div>
-
-      <div id="upload-error" class="alert" role="alert" hidden>
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16v.01"/></svg>
-        <p id="upload-error-text"></p>
-        <button type="button" id="error-dismiss" class="icon-btn" aria-label="Dismiss error">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-        </button>
-      </div>
     </section>
+
+    <!-- Shown on the upload page and above the results -->
+    <div id="upload-error" class="alert" role="alert" hidden>
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.5v.01"/></svg>
+      <p id="upload-error-text"></p>
+      <button type="button" id="error-dismiss" class="icon-btn" aria-label="Dismiss error">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
 
     <!-- ============ Intro / empty state ============ -->
     <section id="intro" class="intro" aria-label="About image metadata">
@@ -70,7 +109,7 @@
       </article>
       <article class="info-card">
         <h2>Your privacy</h2>
-        <p>Files are read by your browser, in memory. Nothing is uploaded, stored or tracked, and the page is technically blocked from making network requests.</p>
+        <p>Files are read by your browser, in memory. Images are never uploaded, stored or tracked, and the page is technically blocked from making network requests. Only your theme choice is remembered.</p>
       </article>
     </section>
 
@@ -86,7 +125,7 @@
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4"/><path d="M7.5 8.5L12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
             Upload another
           </button>
-          <button type="button" id="remove-btn" class="btn btn-ghost-danger">
+          <button type="button" id="remove-btn" class="btn">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>
             Remove
           </button>
@@ -149,7 +188,7 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <p>PixelPeek reads files locally with the File API. No uploads, no storage, no tracking.</p>
+      <p>PixelPeek reads files locally with the File API. No uploads, no tracking, and images are never stored.</p>
       <p>Metadata can be absent, incomplete or edited. Treat it as a clue, not proof.</p>
     </div>
   </footer>

@@ -72,25 +72,11 @@ test.fail('P3: the GPS notice comes with a way to remove the location', async ({
   await expect(page.locator('#results').getByRole('button', { name: /(remove|without).*(location|gps|metadata)/i })).toBeVisible({ timeout: 500 });
 });
 
-test.fail('P4: a rejected file dropped on the results shows its error', async ({ page }) => {
-  await open(page, 'good.png', samplePng());
-  await send(page, 'drop', 'notes.txt', 'text/plain', 'hello');
-  await expect(page.locator('#upload-error-text')).toContainText("isn't a supported format");
-  // The screen reader announcement works; nothing appears on screen.
-  await expect(page.locator('#toast.is-visible, #upload-error:visible')).toBeVisible({ timeout: 500 });
-});
-
 test.fail('P5: the same file can be picked again after an error', async ({ page }) => {
   await page.setInputFiles('#file-input', payload('photo.png', 'not an image at all'));
   await expect(page.locator('#upload-error')).toBeVisible();
   // The browser only reports a new choice of the same file if the input was cleared.
   expect(await page.locator('#file-input').inputValue()).toBe('');
-});
-
-test.fail('P6: the logo link reopens the app from file://', async ({ page }) => {
-  await page.click('.brand');
-  await page.waitForLoadState();
-  await expect(page.locator('#dropzone')).toBeVisible({ timeout: 500 });
 });
 
 test.fail('P7: a pasted image does not show the paste time as "Last modified"', async ({ page }) => {
