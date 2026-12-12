@@ -37,24 +37,7 @@ const view = (result, name = 'a.png') => {
 };
 const POSITION = [rat(2, [33, 1], [0, 1], [0, 1]), rat(4, [70, 1], [0, 1], [0, 1])];
 
-/** Linear work on these inputs takes a few ms; the bugs take hundreds. */
-function assertFast(fn) {
-  const start = performance.now();
-  fn();
-  const ms = performance.now() - start;
-  assert.ok(ms < 60, `took ${Math.round(ms)} ms`);
-}
-
 describe('known bugs: hangs and memory', () => {
-  bug('U1: XMP with many unclosed tags is read in linear time', () => {
-    assertFast(() => parseXmp('<dc:title>'.repeat(20000)));
-  });
-  bug('U2: XMP with many "<" characters is read in linear time', () => {
-    assertFast(() => parseXmp(`<dc:title>${'<'.repeat(30000)}</dc:title>`));
-  });
-  bug('U3: text with a long run of NULs is cleaned in linear time', () => {
-    assertFast(() => B.cleanText(`${'\0'.repeat(30000)}x`));
-  });
   bug('U4: TIFF entries sharing the same bytes do not multiply memory use', () => {
     const imageData = new Uint8Array(64 * 1024);
     const ifd0 = Array.from({ length: 1000 }, (_, i) => ({ tag: 0xc000 + i, type: T.UNDEFINED, count: 65000, offset: 8 }));

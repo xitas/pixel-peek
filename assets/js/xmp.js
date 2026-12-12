@@ -1,8 +1,8 @@
 /*!
  * PixelPeek – xmp.js
  *
- * Selected fields from an XMP packet. The packet is matched with bounded
- * regular expressions, never parsed as HTML or inserted into the page.
+ * Selected fields from an XMP packet. The packet is scanned in linear time,
+ * never parsed as HTML or inserted into the page.
  *
  * Pure: bytes in, data out. No DOM, no network access, nothing is persisted.
  * Global: PixelPeekXmp (also module.exports in Node).
@@ -47,19 +47,77 @@
       .replace(/&amp;/g, '&');
   }
 
+  /*
+   * The packet is scanned with indexOf instead of regular expressions: on
+   * damaged or hostile packets (unclosed tags, runs of "<") a lazy pattern
+   * rescans the rest of the packet from every start. Here every search
+   * either moves forward or ends, so the time stays linear.
+   */
+  const isSpace = (c) => c === ' ' || c === '\n' || c === '\t' || c === '\r';
+
+  function skipSpaces(xml, at) {
+    while (isSpace(xml[at])) at++;
+    return at;
+  }
+
+  /** Value of the first `name="…"` or `name='…'` attribute, or null. */
+  function findAttribute(xml, name) {
+    for (let at = xml.indexOf(name); at >= 0; at = xml.indexOf(name, at + name.length)) {
+      if (!isSpace(xml[at - 1])) continue;
+      let p = skipSpaces(xml, at + name.length);
+      if (xml[p] !== '=') continue;
+      p = skipSpaces(xml, p + 1);
+      const quote = xml[p];
+      if (quote !== '"' && quote !== "'") continue;
+      const end = xml.indexOf(quote, p + 1);
+      if (end >= 0) return xml.slice(p + 1, end);
+    }
+    return null;
+  }
+
+  /** First `<name …>content</name>` at or after `from`, or null. Empty `<name/>` tags are skipped. */
+  function findElement(xml, name, from = 0) {
+    const open = `<${name}`;
+    for (let at = xml.indexOf(open, from); at >= 0; at = xml.indexOf(open, at + open.length)) {
+      const next = xml[at + open.length];
+      if (next !== '>' && !isSpace(next)) continue;
+      const tagEnd = xml.indexOf('>', at + open.length);
+      if (tagEnd < 0) return null;
+      if (xml[tagEnd - 1] === '/') continue;
+      const close = xml.indexOf(`</${name}>`, tagEnd + 1);
+      if (close < 0) return null;
+      return { attributes: xml.slice(at + open.length, tagEnd), content: xml.slice(tagEnd + 1, close), end: close + name.length + 3 };
+    }
+    return null;
+  }
+
+  function listItems(xml) {
+    const items = [];
+    for (let li = findElement(xml, 'rdf:li'); li; li = findElement(xml, 'rdf:li', li.end)) items.push(li);
+    return items;
+  }
+
+  function stripTags(s) {
+    let out = '';
+    let at = 0;
+    for (;;) {
+      const lt = s.indexOf('<', at);
+      const gt = lt < 0 ? -1 : s.indexOf('>', lt);
+      if (gt < 0) return out + s.slice(at);
+      out += s.slice(at, lt);
+      at = gt + 1;
+    }
+  }
+
   function parseXmp(xml) {
     const result = { size: xml.length, fields: [] };
     for (const [prop, label] of XMP_PROPS) {
-      const esc = prop.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      let value = null;
-      const attr = xml.match(new RegExp(`\\s${esc}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`));
-      if (attr) {
-        value = attr[1] ?? attr[2];
-      } else {
-        const el = xml.match(new RegExp(`<${esc}(?:\\s[^>]*)?>([\\s\\S]*?)</${esc}>`));
+      let value = findAttribute(xml, prop);
+      if (value === null) {
+        const el = findElement(xml, prop);
         if (el) {
-          const items = [...el[1].matchAll(/<rdf:li(?:\s[^>]*)?>([\s\S]*?)<\/rdf:li>/g)].map((m) => m[1]);
-          value = (items.length ? items : [el[1]]).map((s) => s.replace(/<[^>]+>/g, '').trim()).filter(Boolean).join(', ');
+          const items = listItems(el.content);
+          value = (items.length ? items.map((li) => li.content) : [el.content]).map((s) => stripTags(s).trim()).filter(Boolean).join(', ');
         }
       }
       if (value) {
