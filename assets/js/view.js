@@ -28,7 +28,8 @@
   function formatBytes(bytes) {
     if (!Number.isFinite(bytes)) return null;
     if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    // 1,048,575 bytes would round to "1024.0 KB".
+    if (bytes < 1023.95 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
     return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
   }
 
@@ -55,6 +56,15 @@
     }
     const dec = ratio >= 1 ? `${ratio.toFixed(3).replace(/\.?0+$/, '')}:1` : `1:${(1 / ratio).toFixed(3).replace(/\.?0+$/, '')}`;
     return near ? `${dec} (≈ ${near})` : dec;
+  }
+
+  const SMALL_IMAGE = 100000; // below this, megapixels would read "0.0 MP"
+
+  /** "12.0 MP", "48K pixels" or "48 pixels". */
+  function formatPixels(n) {
+    if (n >= SMALL_IMAGE) return `${(n / 1e6).toFixed(1)} MP`;
+    if (n >= 1000) return `${Number((n / 1000).toFixed(1))}K pixels`;
+    return plural(n, 'pixel');
   }
 
   function formatDuration(ms) {
@@ -95,7 +105,11 @@
   function validateFile(file) {
     if (!file) return 'No file was selected.';
     if (file.size === 0) return `"${file.name}" is empty (0 bytes).`;
-    if (file.size > MAX_FILE_SIZE) return `"${file.name}" is ${formatBytes(file.size)}. The maximum supported size is ${formatBytes(MAX_FILE_SIZE)}.`;
+    if (file.size > MAX_FILE_SIZE) {
+      const max = `${MAX_FILE_SIZE / (1024 * 1024)} MB`;
+      const size = formatBytes(file.size) === formatBytes(MAX_FILE_SIZE) ? `just over ${max}` : formatBytes(file.size);
+      return `"${file.name}" is too large (${size}). The limit is ${max}.`;
+    }
     const ext = extensionOf(file.name);
     const type = (file.type || '').toLowerCase();
     const extOk = ACCEPTED_EXTENSIONS.includes(ext);
@@ -130,7 +144,7 @@
 
     const additional = [
       { key: 'pixelCount', label: 'Pixel count', value: pixelCount ? `${fmtInt(pixelCount)} pixels` : null },
-      { key: 'megapixels', label: 'Megapixels', value: pixelCount ? `${(pixelCount / 1e6).toFixed(2)} MP` : null },
+      { key: 'megapixels', label: 'Megapixels', value: pixelCount ? (pixelCount < SMALL_IMAGE ? formatPixels(pixelCount) : `${(pixelCount / 1e6).toFixed(2)} MP`) : null },
       rotated && w && hgt ? { key: 'displayDimensions', label: 'Displayed as', value: `${hgt} × ${w} px (after EXIF rotation)` } : null,
       { key: 'colorModel', label: 'Color model', value: result.colorModel },
       { key: 'bitsPerPixel', label: 'Bits per pixel', value: result.bitsPerPixel ? String(result.bitsPerPixel) : null },
@@ -251,7 +265,7 @@
         height: model.h,
         aspectRatio: aspectRatio(model.w, model.h),
         pixelCount: model.pixelCount,
-        megapixels: model.pixelCount ? Number((model.pixelCount / 1e6).toFixed(2)) : null,
+        megapixels: model.pixelCount ? Number((model.pixelCount / 1e6).toFixed(model.pixelCount < SMALL_IMAGE ? 6 : 2)) : null,
         colorDepth: result.colorDepth,
         bitsPerPixel: result.bitsPerPixel,
         colorModel: result.colorModel,
@@ -322,19 +336,20 @@
     if (result.text.length) items.push({ status: 'ok', label: 'Embedded text', detail: plural(result.text.length, 'entry', 'entries') });
     if (result.animation) items.push({ status: 'ok', label: 'Animation', detail: plural(result.animation.frames, 'frame') });
 
-    const headline = [result.format, model.w && model.h ? `${model.w} × ${model.h}` : null, model.pixelCount ? `${(model.pixelCount / 1e6).toFixed(1)} MP` : null, formatBytes(file.size)].filter(Boolean).join(' · ');
+    const headline = [result.format, model.w && model.h ? `${model.w} × ${model.h}` : null, model.pixelCount ? formatPixels(model.pixelCount) : null, formatBytes(file.size)].filter(Boolean).join(' · ');
     return { headline, items };
   }
 
   /** File name for the JSON download, derived from the image's file name. */
   function exportFileName(name) {
-    const base = name.replace(/\.[^.]+$/, '').replace(/[^\w.\-]+/g, '_') || 'image';
+    // Letters and digits of every script are fine in file names; the rest could be unsafe.
+    const base = name.replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{M}\p{N}_.\-]+/gu, '_') || 'image';
     return `${base}-metadata.json`;
   }
 
   const api = {
     MAX_FILE_SIZE, LARGE_FILE_SIZE, ACCEPTED_EXTENSIONS, ACCEPTED_MIME, formatBytes, gcd, COMMON_RATIOS,
-    aspectRatio, formatDuration, formatDate, extensionOf, toHex, isOrientationRotated, hasValue, validateFile,
+    aspectRatio, formatPixels, formatDuration, formatDate, extensionOf, toHex, isOrientationRotated, hasValue, validateFile,
     buildModel, rowsToObject, buildExport, hasExif, cameraName, plural, summaryModel,
     exportFileName,
   };

@@ -29,8 +29,12 @@ const row = (rows, key) => rows.find((r) => r.key === key);
 
 describe('view.js: helpers', () => {
   it('formats bytes on both sides of each unit', () => {
-    assert.deepEqual([0, 1023, 1024, 1024 * 1000, 1024 * 1024, 1.5 * 1024 * 1024].map(V.formatBytes), ['0 B', '1023 B', '1.0 KB', '1000.0 KB', '1.00 MB', '1.50 MB']);
+    assert.deepEqual([0, 1023, 1024, 1024 * 1000, 1048524, 1048525, 1024 * 1024 - 1, 1024 * 1024, 1.5 * 1024 * 1024].map(V.formatBytes), ['0 B', '1023 B', '1.0 KB', '1000.0 KB', '1023.9 KB', '1.00 MB', '1.00 MB', '1.00 MB', '1.50 MB']);
     assert.equal(V.formatBytes(undefined), null);
+  });
+
+  it('counts pixels in the unit that fits', () => {
+    assert.deepEqual([1, 48, 999, 1000, 48000, 99999, 100000, 12e6].map(V.formatPixels), ['1 pixel', '48 pixels', '999 pixels', '1K pixels', '48K pixels', '100K pixels', '0.1 MP', '12.0 MP']);
   });
 
   it('finds every common ratio, exact and within 1 %, both ways round', () => {

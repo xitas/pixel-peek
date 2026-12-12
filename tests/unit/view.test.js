@@ -41,6 +41,8 @@ describe('view.js: formatting', () => {
   it('builds a safe download name', () => {
     assert.equal(V.exportFileName('My Photo (1).final.jpg'), 'My_Photo_1_.final-metadata.json');
     assert.equal(V.exportFileName('.png'), 'image-metadata.json');
+    for (const name of ['фото', 'café', 'cafe\u0301', '日本の海', 'صورة', 'हिन्दी', 'x_1-2']) assert.equal(V.exportFileName(`${name}.jpg`), `${name}-metadata.json`);
+    assert.equal(V.exportFileName('a\u202e/\\:*?😀b.jpg'), 'a_b-metadata.json', 'separators, controls and direction marks');
     assert.equal(V.exportFileName('../../x.tif'), '.._.._x-metadata.json');
   });
 });
@@ -56,7 +58,8 @@ describe('view.js: validation', () => {
   it('rejects missing, empty, too large and unsupported files with a message', () => {
     assert.equal(V.validateFile(null), 'No file was selected.');
     assert.equal(V.validateFile(file('a.png', 0)), '"a.png" is empty (0 bytes).');
-    assert.equal(V.validateFile(file('big.png', V.MAX_FILE_SIZE + 1)), '"big.png" is 100.00 MB. The maximum supported size is 100.00 MB.');
+    assert.equal(V.validateFile(file('big.png', V.MAX_FILE_SIZE + 1)), '"big.png" is too large (just over 100 MB). The limit is 100 MB.');
+    assert.equal(V.validateFile(file('big.png', 262144000)), '"big.png" is too large (250.00 MB). The limit is 100 MB.');
     assert.equal(V.validateFile(file('a.bmp', 5, 'image/bmp')), '"a.bmp" (image/bmp) isn\'t a supported format. Please choose a JPEG, PNG, WebP, GIF or TIFF image.');
     assert.equal(V.validateFile(file('README', 5)), '"README" (unknown type) isn\'t a supported format. Please choose a JPEG, PNG, WebP, GIF or TIFF image.');
   });
@@ -81,7 +84,7 @@ describe('view.js: models', () => {
     assert.equal(model.gps[0].key, 'coordinates');
 
     const summary = V.summaryModel(f, result, model);
-    assert.equal(summary.headline, `PNG · 40 × 30 · 0.0 MP · ${V.formatBytes(data.length)}`);
+    assert.equal(summary.headline, `PNG · 40 × 30 · 1.2K pixels · ${V.formatBytes(data.length)}`);
     assert.deepEqual(summary.items.map((i) => `${i.status} ${i.label}`), [
       'ok EXIF metadata', 'ok Camera', 'ok Capture date', 'warn GPS location', 'none Color profile', 'none XMP packet', 'ok Embedded text',
     ]);
@@ -90,7 +93,7 @@ describe('view.js: models', () => {
     const exp = V.buildExport(f, result, model, pixels);
     assert.equal(exp.generator, 'PixelPeek');
     assert.equal(exp.file.lastModified, '2026-01-02T03:04:05.000Z');
-    assert.deepEqual([exp.image.width, exp.image.aspectRatio, exp.image.megapixels], [40, '4:3', 0]);
+    assert.deepEqual([exp.image.width, exp.image.aspectRatio, exp.image.megapixels], [40, '4:3', 0.0012]);
     assert.equal(exp.camera.lensSerialNumber, null);
     assert.equal(exp.gps.latitude, 48.8583);
     assert.deepEqual(exp.embeddedText, [{ key: 'Note', value: 'hi' }]);

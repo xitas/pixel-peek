@@ -97,7 +97,7 @@ describe('limits: at and just over', () => {
   it('file size (100 MB)', () => {
     const check = (size) => V.validateFile({ name: 'a.png', size, type: '' });
     assert.equal(check(V.MAX_FILE_SIZE), null);
-    assert.match(check(V.MAX_FILE_SIZE + 1), /maximum supported size/);
+    assert.match(check(V.MAX_FILE_SIZE + 1), /too large \(just over 100 MB\)\. The limit is 100 MB\./);
     assert.equal(V.LARGE_FILE_SIZE, 25 * 1024 * 1024);
   });
 });
