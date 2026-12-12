@@ -13,7 +13,8 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
 const DOM_FILES = ['assets/js/render.js', 'assets/js/app.js'];
 const pure = scripts.filter((s) => !DOM_FILES.includes(s));
-const source = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+// Git may check files out with Windows line endings.
+const source = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n');
 
 describe('script modules', () => {
   it('index.html loads app.js last', () => {
