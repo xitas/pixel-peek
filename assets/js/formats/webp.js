@@ -10,7 +10,7 @@
 (function (global) {
   'use strict';
 
-  const { utf8, ascii } = global.PixelPeekBytes || require('../bytes.js');
+  const { utf8, ascii, noteChunk, chunkLayout } = global.PixelPeekBytes || require('../bytes.js');
   const { tiffFromBytes } = global.PixelPeekTiff || require('../tiff.js');
   const { parseIcc } = global.PixelPeekIcc || require('../icc.js');
 
@@ -50,9 +50,7 @@
         out.warnings.push(`The WebP file appears truncated inside the "${type.trim()}" chunk.`);
         break;
       }
-      const last = chunks[chunks.length - 1];
-      if (last && last.type === type.trim()) last.count++;
-      else chunks.push({ type: type.trim(), count: 1 });
+      noteChunk(chunks, type.trim());
 
       if (type === 'VP8X' && size >= 10) {
         const f = bytes[d];
@@ -112,7 +110,7 @@
     let compression = 'Unknown';
     if (codec) compression = isLossless ? 'Lossless (VP8L)' : alphaChunk ? 'Lossy (VP8) with alpha (ALPH)' : 'Lossy (VP8)';
     out.encoding.push(['Compression', compression + (frames > 1 ? ' – first frame' : '')]);
-    out.encoding.push(['Chunk layout', chunks.map((c) => (c.count > 1 ? `${c.type} ×${c.count}` : c.type)).join(', ')]);
+    out.encoding.push(['Chunk layout', chunkLayout(chunks)]);
     if (vp8x && vp8x.animation) {
       out.animation = {
         type: 'Animated WebP',

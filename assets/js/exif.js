@@ -394,7 +394,7 @@
     const te = (tag) => getTag(exif, tag);
     const fields = {};
     const set = (key, value) => {
-      if (value !== null && value !== undefined && value !== '') fields[key] = value;
+      if (value !== null && value !== undefined && value !== '') fields[key] = truncate(value);
     };
 
     // Camera

@@ -14,7 +14,7 @@
 (function (global) {
   'use strict';
 
-  const { ascii } = global.PixelPeekBytes || require('./bytes.js');
+  const { ascii, fmtInt, MAX_TEXT_ENTRIES } = global.PixelPeekBytes || require('./bytes.js');
   const { interpretExif, interpretGps } = global.PixelPeekExif || require('./exif.js');
   const { parseXmp } = global.PixelPeekXmp || require('./xmp.js');
   const { parse: parseJpeg } = global.PixelPeekJpeg || require('./formats/jpeg.js');
@@ -125,6 +125,8 @@
       out.warnings.push(`Part of the ${fmt.name} structure could not be read (${err.message}).`);
     }
 
+    if (out.textSkipped) out.warnings.push(`Only the first ${fmtInt(MAX_TEXT_ENTRIES)} text entries are shown.`);
+
     if (out.tiff) {
       out.warnings.push(...out.tiff.warnings);
       try {
@@ -155,6 +157,7 @@
     }
 
     // Internal parse state is not part of the public result.
+    delete out.textSkipped;
     delete out.tiff;
     delete out.xmpString;
     delete out.jfifResolution;

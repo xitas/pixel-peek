@@ -102,6 +102,56 @@ describe('limits: at and just over', () => {
   });
 });
 
+describe('limits: text, layout and total inflated data', () => {
+  it('text entries (2,000) with a warning', async () => {
+    const run = (n) => analyze(I.jpeg([...new Array(n).fill(J.com('x')), J.sof()]));
+    const at = await run(2000);
+    assert.deepEqual([at.text.length, at.warnings], [2000, []]);
+    const over = await run(2001);
+    assert.deepEqual([over.text.length, over.warnings], [2000, ['Only the first 2,000 text entries are shown.']]);
+  });
+
+  it('chunk layout entries (500) and PNG keywords (200)', async () => {
+    const layout = async (n) => enc(await analyze(I.png({ before: Array.from({ length: n - 3 }, (_, i) => I.pngChunk(i % 2 ? 'aaAa' : 'bbBb')) })))['Chunk layout'];
+    assert.ok((await layout(500)).endsWith('IDAT, IEND'));
+    assert.ok((await layout(501)).endsWith('IDAT, … (more chunks)'));
+    const key = async (n) => (await analyze(I.png({ before: [P.text('k'.repeat(n), 'v')] }))).text[0].key;
+    assert.equal(await key(200), 'k'.repeat(200));
+    assert.equal(await key(201), 'k'.repeat(200) + CUT);
+  });
+
+  it('EXIF fields (20,000) and ICC descriptions (1,000)', () => {
+    const field = (n) => exif({ ifd0: [ascii(0x010e, 'd'.repeat(n))] }).fields.description;
+    assert.equal(field(20000), 'd'.repeat(20000));
+    assert.equal(field(20001), 'd'.repeat(20000) + CUT);
+    const icc = (n) => parseIcc(I.icc({ description: 'd'.repeat(n) })).description;
+    assert.equal(icc(1000), 'd'.repeat(1000));
+    assert.equal(icc(1001), 'd'.repeat(1000) + CUT);
+  });
+
+  it('inflated data per file (32 MB), counting tiny blocks too', async () => {
+    const block = P.ztxt('k', 'a'.repeat(B.MAX_INFLATED_BYTES));
+    const run = async (n) => {
+      const r = await analyze(I.png({ before: new Array(n).fill(block) }));
+      return [r.text.filter((t) => t.value.startsWith('aaa')).length, r.warnings.length];
+    };
+    assert.deepEqual(await run(4), [4, 0]);
+    assert.deepEqual(await run(5), [4, 1]);
+    const budget = B.inflateBudget();
+    for (let i = 0; i < 2048; i++) await B.inflate(Uint8Array.of(1), budget);
+    assert.equal(budget.left, 0);
+  });
+
+  it('TIFF values (twice the file plus 64 KB)', () => {
+    const imageData = new Uint8Array(1000);
+    const read = (n) => parse({ imageData, ifd0: Array.from({ length: n }, (_, i) => ({ tag: 0xc000 + i, type: T.UNDEFINED, count: 1000, offset: 8 })) });
+    const size = 8 + 1000 + 2 + 4; // header, data, entry count, next pointer; plus 12 per entry
+    const fits = Math.floor((2 * (size + 12 * 100 + 24) + 64 * 1024 - 8) / 1000);
+    assert.deepEqual([read(60).warnings, fits > 60], [[], true]);
+    assert.equal(read(fits + 40).warnings.length, 1);
+  });
+});
+
 describe('limits: hostile files', () => {
   it('TIFF entries sharing the same bytes do not multiply memory use', () => {
     const imageData = new Uint8Array(64 * 1024);
@@ -124,6 +174,35 @@ describe('limits: hostile files', () => {
   it('a page count cut off at the limit is not shown as exact', async () => {
     const pages = async (n) => enc(await analyze(I.tiff({ ifd0: [short(0x0100, 1), short(0x0101, 1)], pages: n - 1 })))['Image directories (pages)'];
     assert.deepEqual([await pages(511), await pages(512), await pages(513)], ['511', '512', '512 or more pages']);
+  });
+
+  it('inflated data is capped per file, not only per chunk', async () => {
+    const chunk = P.ztxt('k', 'a'.repeat(B.MAX_INFLATED_BYTES));
+    const r = await analyze(I.png({ before: new Array(12).fill(chunk) }));
+    const decoded = r.text.filter((t) => t.value.startsWith('aaa')).length;
+    assert.ok(decoded < 12, '12 chunks of 8 KB inflate to 96 MB');
+  });
+
+  it('the number of embedded text entries is capped', async () => {
+    const r = await analyze(I.jpeg(new Array(20000).fill(J.com('x'))));
+    assert.ok(r.text.length < 20000, '20,000 comments become 20,000 rows');
+  });
+
+  it('the chunk layout text is capped', async () => {
+    const chunks = Array.from({ length: 10000 }, (_, i) => I.pngChunk(i % 2 ? 'aaAa' : 'bbBb'));
+    assert.ok(enc(await analyze(I.png({ before: chunks })))['Chunk layout'].length <= B.MAX_TEXT_LENGTH);
+  });
+
+  it('EXIF fields are capped like other text', () => {
+    assert.ok(exif({ ifd0: [ascii(0x010e, 'd'.repeat(50000))] }).fields.description.length < 25000);
+  });
+
+  it('ICC descriptions are capped like other text', async () => {
+    assert.ok((await analyze(I.png({ before: [P.iccp('n', I.icc({ description: 'd'.repeat(50000) }))] }))).icc.description.length < 25000);
+  });
+
+  it('PNG text keywords are capped (the format allows 79 characters)', async () => {
+    assert.ok((await analyze(I.png({ before: [P.text('k'.repeat(50000), 'v')] }))).text[0].key.length < 25000);
   });
 
   // @@fixed

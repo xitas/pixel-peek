@@ -10,7 +10,7 @@
 (function (global) {
   'use strict';
 
-  const { latin1, ascii, cleanText, truncate } = global.PixelPeekBytes || require('../bytes.js');
+  const { latin1, ascii, cleanText, addText } = global.PixelPeekBytes || require('../bytes.js');
 
   /* ================================================================== *
    * GIF
@@ -73,7 +73,7 @@
             q += bytes[q] + 1;
           }
           text = cleanText(text);
-          if (text) out.text.push({ key: 'GIF comment', value: truncate(text) });
+          if (text) addText(out, 'GIF comment', text);
         }
         off = skipSubBlocks(p);
       } else if (b === 0x2c) {

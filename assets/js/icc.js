@@ -9,7 +9,7 @@
 (function (global) {
   'use strict';
 
-  const { ascii, cleanText } = global.PixelPeekBytes || require('./bytes.js');
+  const { ascii, cleanText, truncate } = global.PixelPeekBytes || require('./bytes.js');
 
   /* ================================================================== *
    * ICC profiles
@@ -19,6 +19,9 @@
     scnr: 'Input device', mntr: 'Display', prtr: 'Output device', link: 'Device link',
     spac: 'Color space', abst: 'Abstract', nmcl: 'Named color',
   };
+
+  const MAX_DESCRIPTION_LENGTH = 1000;
+  const MAX_DESCRIPTION_BYTES = 8192; // enough to fill it, so megabytes are never decoded
 
   function parseIcc(bytes) {
     if (!bytes || bytes.length < 132) return null;
@@ -41,13 +44,13 @@
         const type = ascii(bytes, off, 4);
         if (type === 'desc') {
           const n = view.getUint32(off + 8);
-          profile.description = cleanText(ascii(bytes, off + 12, Math.max(0, n - 1)));
+          profile.description = cleanText(ascii(bytes, off + 12, Math.min(Math.max(0, n - 1), MAX_DESCRIPTION_BYTES)));
         } else if (type === 'mluc') {
           const recSize = view.getUint32(off + 12);
           if (recSize >= 12 && view.getUint32(off + 8) > 0) {
             const strLen = view.getUint32(off + 20);
             const strOff = view.getUint32(off + 24);
-            const slice = bytes.subarray(off + strOff, off + strOff + strLen);
+            const slice = bytes.subarray(off + strOff, off + strOff + Math.min(strLen, MAX_DESCRIPTION_BYTES));
             profile.description = cleanText(new TextDecoder('utf-16be').decode(slice));
           }
         }
@@ -56,6 +59,7 @@
     } catch (err) {
       /* description stays null */
     }
+    if (profile.description) profile.description = truncate(profile.description, MAX_DESCRIPTION_LENGTH);
     return profile;
   }
 

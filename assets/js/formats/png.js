@@ -11,7 +11,8 @@
   'use strict';
 
   const {
-    utf8, latin1, ascii, cleanText, truncate, round, pad2, indexOfByte, inflate
+    utf8, latin1, ascii, cleanText, round, pad2, indexOfByte, inflateBudget, inflate, addText,
+    noteChunk, chunkLayout
   } = global.PixelPeekBytes || require('../bytes.js');
   const { tiffFromBytes } = global.PixelPeekTiff || require('../tiff.js');
   const { parseIcc } = global.PixelPeekIcc || require('../icc.js');
@@ -52,17 +53,18 @@
       return;
     }
     if (/^Raw profile type/i.test(key)) {
-      out.text.push({ key, value: '(hex-encoded profile, not decoded)' });
+      addText(out, key, '(hex-encoded profile, not decoded)');
       return;
     }
     const clean = cleanText(value);
-    if (clean) out.text.push({ key: key || '(no keyword)', value: truncate(clean) });
+    if (clean) addText(out, key || '(no keyword)', clean);
   }
 
   async function parsePng(buffer, bytes, out) {
     const view = new DataView(buffer);
     const len = bytes.length;
     const chunkOrder = [];
+    const budget = inflateBudget();
     let off = 8;
     let ihdr = null;
     let paletteEntries = 0;
@@ -78,9 +80,7 @@
         out.warnings.push(`The PNG file appears truncated inside the "${type}" chunk.`);
         break;
       }
-      const last = chunkOrder[chunkOrder.length - 1];
-      if (last && last.type === type) last.count++;
-      else chunkOrder.push({ type, count: 1 });
+      noteChunk(chunkOrder, type);
 
       const data = bytes.subarray(d, d + cLen);
       switch (type) {
@@ -110,7 +110,7 @@
           const nul = indexOfByte(data, 0, 0, Math.min(80, data.length));
           if (nul > 0) {
             const name = cleanText(latin1.decode(data.subarray(0, nul)));
-            const inflated = await inflate(data.subarray(nul + 2));
+            const inflated = await inflate(data.subarray(nul + 2), budget);
             const parsed = inflated ? parseIcc(inflated) : null;
             out.icc = parsed ? { ...parsed, description: parsed.description || name } : { description: name || null };
           }
@@ -149,9 +149,9 @@
           const nul = indexOfByte(data, 0, 0, data.length);
           if (nul >= 0) {
             const key = latin1.decode(data.subarray(0, nul));
-            const inflated = await inflate(data.subarray(nul + 2));
+            const inflated = await inflate(data.subarray(nul + 2), budget);
             if (inflated) await handlePngText(key, latin1.decode(inflated), out);
-            else out.text.push({ key, value: '(compressed text could not be decoded in this browser)' });
+            else addText(out, key, '(compressed text could not be decoded in this browser)');
           }
           break;
         }
@@ -166,9 +166,9 @@
           if (transEnd < 0) break;
           let body = data.subarray(transEnd + 1);
           if (compressed) {
-            const inflated = await inflate(body);
+            const inflated = await inflate(body, budget);
             if (!inflated) {
-              out.text.push({ key, value: '(compressed text could not be decoded in this browser)' });
+              addText(out, key, '(compressed text could not be decoded in this browser)');
               break;
             }
             body = inflated;
@@ -183,6 +183,7 @@
       off = d + cLen + 4;
     }
 
+    if (budget.exceeded) out.warnings.push('Some compressed text was skipped because this file holds more than 32 MB of it.');
     if (!ihdr) throw new Error('missing IHDR header chunk');
     out.width = ihdr.width;
     out.height = ihdr.height;
@@ -206,7 +207,7 @@
     );
     if (ihdr.colorType === 3) out.encoding.push(['Palette (PLTE)', `${paletteEntries} colors`]);
     out.encoding.push(['Image data', `${idatCount} IDAT chunk${idatCount === 1 ? '' : 's'}`]);
-    out.encoding.push(['Chunk layout', chunkOrder.map((c) => (c.count > 1 ? `${c.type} ×${c.count}` : c.type)).join(', ')]);
+    out.encoding.push(['Chunk layout', chunkLayout(chunkOrder)]);
   }
 
   const api = {

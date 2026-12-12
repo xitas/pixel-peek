@@ -10,7 +10,7 @@
 (function (global) {
   'use strict';
 
-  const { utf8, ascii, cleanText, truncate, round, pad2 } = global.PixelPeekBytes || require('../bytes.js');
+  const { utf8, ascii, cleanText, addText, pad2 } = global.PixelPeekBytes || require('../bytes.js');
   const { parseTiff } = global.PixelPeekTiff || require('../tiff.js');
   const { parseIcc } = global.PixelPeekIcc || require('../icc.js');
 
@@ -105,7 +105,7 @@
         adobeTransform = bytes[d + 11];
       } else if (marker === 0xfe) {
         const comment = cleanText(utf8.decode(bytes.subarray(d, d + dLen)));
-        if (comment) out.text.push({ key: 'JPEG comment', value: truncate(comment) });
+        if (comment) addText(out, 'JPEG comment', comment);
       } else if (marker === 0xdb) {
         let p = d;
         const end = d + dLen;

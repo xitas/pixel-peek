@@ -17,7 +17,12 @@
   const utf8 = new TextDecoder('utf-8');
   const latin1 = new TextDecoder('iso-8859-1');
   const MAX_TEXT_LENGTH = 20000;
-  const MAX_INFLATED_BYTES = 8 * 1024 * 1024;
+  const MAX_INFLATED_BYTES = 8 * 1024 * 1024; // one compressed block
+  const MAX_INFLATED_TOTAL = 32 * 1024 * 1024; // all blocks of one file
+  const MIN_INFLATE_COST = 16 * 1024; // so that countless tiny blocks use up the total too
+  const MAX_TEXT_ENTRIES = 2000;
+  const MAX_KEY_LENGTH = 200;
+  const MAX_LAYOUT_ENTRIES = 500;
 
   function ascii(bytes, start, length) {
     let out = '';
@@ -81,19 +86,31 @@
     return true;
   }
 
-  /** zlib inflate via the browser's native DecompressionStream (size-capped). */
-  async function inflate(data) {
+  /** What one file may still inflate. Share one budget between all its blocks. */
+  const inflateBudget = () => ({ left: MAX_INFLATED_TOTAL, exceeded: false });
+
+  /**
+   * zlib inflate via the browser's native DecompressionStream, capped per
+   * block and, through `budget`, per file. Null when it can't be decoded.
+   */
+  async function inflate(data, budget = inflateBudget()) {
     if (typeof DecompressionStream === 'undefined') return null;
+    if (budget.left <= 0) {
+      budget.exceeded = true;
+      return null;
+    }
+    const limit = Math.min(MAX_INFLATED_BYTES, budget.left);
+    let total = 0;
     try {
       const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate'));
       const reader = stream.getReader();
       const chunks = [];
-      let total = 0;
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
         total += value.length;
-        if (total > MAX_INFLATED_BYTES) {
+        if (total > limit) {
+          if (limit < MAX_INFLATED_BYTES) budget.exceeded = true;
           await reader.cancel();
           return null;
         }
@@ -108,12 +125,32 @@
       return out;
     } catch (err) {
       return null;
+    } finally {
+      budget.left -= Math.max(total, MIN_INFLATE_COST);
     }
   }
 
+  /** Add an embedded text to the result, capped in length and number. */
+  function addText(out, key, value) {
+    if (out.text.length >= MAX_TEXT_ENTRIES) out.textSkipped = true;
+    else out.text.push({ key: truncate(key, MAX_KEY_LENGTH), value: truncate(value) });
+  }
+
+  /** Note a chunk for the "Chunk layout" row: repeats are counted, the list is capped. */
+  function noteChunk(layout, type) {
+    const last = layout[layout.length - 1];
+    if (last && last.type === type) last.count++;
+    else if (layout.length < MAX_LAYOUT_ENTRIES) layout.push({ type, count: 1 });
+    else layout.more = true;
+  }
+
+  const chunkLayout = (layout) =>
+    layout.map((c) => (c.count > 1 ? `${c.type} ×${c.count}` : c.type)).join(', ') + (layout.more ? ', … (more chunks)' : '');
+
   const api = {
-    utf8, latin1, MAX_TEXT_LENGTH, MAX_INFLATED_BYTES, ascii, cleanText, truncate, round, fmtNum, fmtInt, first, num,
-    str, pad2, indexOfByte, isPrintable, inflate,
+    utf8, latin1, MAX_TEXT_LENGTH, MAX_INFLATED_BYTES, MAX_INFLATED_TOTAL, MAX_TEXT_ENTRIES, MAX_KEY_LENGTH,
+    MAX_LAYOUT_ENTRIES, ascii, cleanText, truncate, round, fmtNum, fmtInt, first, num,
+    str, pad2, indexOfByte, isPrintable, inflateBudget, inflate, addText, noteChunk, chunkLayout,
   };
 
   global.PixelPeekBytes = api;

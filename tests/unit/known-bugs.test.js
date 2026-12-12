@@ -37,32 +37,6 @@ const view = (result, name = 'a.png') => {
 };
 const POSITION = [rat(2, [33, 1], [0, 1], [0, 1]), rat(4, [70, 1], [0, 1], [0, 1])];
 
-describe('known bugs: hangs and memory', () => {
-  bug('U5: inflated data is capped per file, not only per chunk', async () => {
-    const chunk = P.ztxt('k', 'a'.repeat(B.MAX_INFLATED_BYTES));
-    const r = await analyze(I.png({ before: new Array(12).fill(chunk) }));
-    const decoded = r.text.filter((t) => t.value.startsWith('aaa')).length;
-    assert.ok(decoded < 12, '12 chunks of 8 KB inflate to 96 MB');
-  });
-  bug('U6: the number of embedded text entries is capped', async () => {
-    const r = await analyze(I.jpeg(new Array(20000).fill(J.com('x'))));
-    assert.ok(r.text.length < 20000, '20,000 comments become 20,000 rows');
-  });
-  bug('U7: the chunk layout text is capped', async () => {
-    const chunks = Array.from({ length: 10000 }, (_, i) => I.pngChunk(i % 2 ? 'aaAa' : 'bbBb'));
-    assert.ok(enc(await analyze(I.png({ before: chunks })))['Chunk layout'].length <= B.MAX_TEXT_LENGTH);
-  });
-  bug('U8: EXIF fields are capped like other text', () => {
-    assert.ok(exif({ ifd0: [ascii(0x010e, 'd'.repeat(50000))] }).fields.description.length < 25000);
-  });
-  bug('U9: ICC descriptions are capped like other text', async () => {
-    assert.ok((await analyze(I.png({ before: [P.iccp('n', I.icc({ description: 'd'.repeat(50000) }))] }))).icc.description.length < 25000);
-  });
-  bug('U10: PNG text keywords are capped (the format allows 79 characters)', async () => {
-    assert.ok((await analyze(I.png({ before: [P.text('k'.repeat(50000), 'v')] }))).text[0].key.length < 25000);
-  });
-});
-
 describe('known bugs: text encodings', () => {
   bug('U13: Latin-1 bytes in EXIF text are readable', () => {
     assert.equal(exif({ ifd0: [{ tag: 0x8298, type: T.ASCII, value: I.bytes('\xa9 Zo\xeb') }] }).fields.copyright, '© Zoë');
