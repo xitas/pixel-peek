@@ -10,7 +10,7 @@
 (function (global) {
   'use strict';
 
-  const { cleanText, truncate } = global.PixelPeekBytes || require('./bytes.js');
+  const { cleanText, truncate, utf8Length } = global.PixelPeekBytes || require('./bytes.js');
 
   /* ================================================================== *
    * XMP packets
@@ -36,15 +36,16 @@
     ['xmpMM:DocumentID', 'Document ID'],
   ];
 
+  const ENTITIES = { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' };
+
+  /** Decode references in one pass. A reference to an impossible character is dropped. */
   function decodeEntities(s) {
-    return s
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&quot;/g, '"')
-      .replace(/&apos;/g, "'")
-      .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-      .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
-      .replace(/&amp;/g, '&');
+    return s.replace(/&(?:#[xX]([0-9a-fA-F]+)|#(\d+)|(lt|gt|quot|apos|amp));/g, (_, hex, dec, name) => {
+      if (name) return ENTITIES[name];
+      const code = hex ? parseInt(hex, 16) : parseInt(dec, 10);
+      const valid = code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff);
+      return valid ? String.fromCodePoint(code) : '';
+    });
   }
 
   /*
@@ -109,21 +110,34 @@
     }
   }
 
+  const toText = (xml) => cleanText(decodeEntities(stripTags(xml)));
+
+  /** Translations of one text: "Sea (default) · Mer (fr)"; a single one needs no language. */
+  function joinTranslations(items) {
+    const texts = items
+      .map((li) => ({ lang: cleanText(decodeEntities(findAttribute(li.attributes, 'xml:lang') || '')), text: toText(li.content) }))
+      .filter((t) => t.text);
+    // The default usually repeats one of the translations: keep the one with a real language.
+    const named = texts.filter((t) => t.lang !== 'x-default');
+    const shown = texts.filter((t) => t.lang !== 'x-default' || !named.some((n) => n.text === t.text));
+    if (shown.length < 2) return shown.length ? shown[0].text : '';
+    return shown.map((t) => (t.lang ? `${t.text} (${t.lang === 'x-default' ? 'default' : t.lang})` : t.text)).join(' · ');
+  }
+
+  function elementText(content) {
+    const items = listItems(content);
+    if (!items.length) return toText(content);
+    if (content.includes('<rdf:Alt')) return joinTranslations(items);
+    return items.map((li) => toText(li.content)).filter(Boolean).join(', ');
+  }
+
   function parseXmp(xml) {
-    const result = { size: xml.length, fields: [] };
+    const result = { size: utf8Length(xml), fields: [] };
     for (const [prop, label] of XMP_PROPS) {
-      let value = findAttribute(xml, prop);
-      if (value === null) {
-        const el = findElement(xml, prop);
-        if (el) {
-          const items = listItems(el.content);
-          value = (items.length ? items.map((li) => li.content) : [el.content]).map((s) => stripTags(s).trim()).filter(Boolean).join(', ');
-        }
-      }
-      if (value) {
-        value = cleanText(decodeEntities(value));
-        if (value) result.fields.push({ label, key: prop, value: truncate(value, 1000) });
-      }
+      const attribute = findAttribute(xml, prop);
+      const element = attribute === null ? findElement(xml, prop) : null;
+      const value = element ? elementText(element.content) : cleanText(decodeEntities(attribute || ''));
+      if (value) result.fields.push({ label, key: prop, value: truncate(value, 1000) });
     }
     return result;
   }
