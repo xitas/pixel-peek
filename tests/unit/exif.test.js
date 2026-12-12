@@ -57,7 +57,7 @@ describe('exif.js: value formatting', () => {
   });
 
   it('formats generic values and caps long lists', () => {
-    assert.equal(E.genericValue({ omitted: true, count: 5000 }), '5000 values (omitted)');
+    assert.equal(E.genericValue({ omitted: true, count: 5000 }), '5,000 values (omitted)');
     assert.equal(E.genericValue(''), '(empty)');
     assert.equal(E.genericValue(I.bytes('ABC')), 'ABC');
     assert.equal(E.genericValue(Uint8Array.of(1, 2, 3)), '1 2 3');

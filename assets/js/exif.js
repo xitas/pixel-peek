@@ -353,12 +353,12 @@
   }
 
   function genericValue(v) {
-    if (v && v.omitted) return `${v.count} values (omitted)`;
+    if (v && v.omitted) return `${fmtInt(v.count)} values (omitted)`;
     if (typeof v === 'string') return v || '(empty)';
     if (typeof v === 'number') return fmtNum(v);
     if (v instanceof Uint8Array) {
       if (v.length <= 64 && isPrintable(v)) return cleanText(ascii(v, 0, v.length)) || '(empty)';
-      return v.length <= 16 ? Array.from(v).join(' ') : `${v.length.toLocaleString()} bytes (binary)`;
+      return v.length <= 16 ? Array.from(v).join(' ') : `${fmtInt(v.length)} bytes (binary)`;
     }
     if (Array.isArray(v)) {
       const items = v.slice(0, 16).map(fmtNum);
@@ -377,7 +377,7 @@
 
   function formatTagValue(name, entry, le) {
     const v = entry.value;
-    if (v && v.omitted) return `${v.count.toLocaleString()} values (omitted)`;
+    if (v && v.omitted) return `${fmtInt(v.count)} values (omitted)`;
     if (ENUMS[name] && num(v) != null) return enumText(name, v);
     const n = num(v);
     switch (name) {
@@ -439,7 +439,7 @@
       case 'LensSpecification':
         return formatLensSpec(v) || genericValue(v);
       case 'MakerNote':
-        return `${entry.count.toLocaleString()} bytes (proprietary, not decoded)`;
+        return `${fmtInt(entry.count)} bytes (proprietary, not decoded)`;
       default:
         return genericValue(v);
     }

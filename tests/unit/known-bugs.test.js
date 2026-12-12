@@ -51,27 +51,4 @@ describe('known bugs: page text and export', () => {
   bug('U55: small images are not shown as 0.0 MP', async () => {
     assert.doesNotMatch(view(await analyze(I.png())).summary.headline, /0\.0 MP/);
   });
-  bug('U56: a plain TIFF without EXIF is not listed as having EXIF metadata', async () => {
-    const r = await analyze(I.tiff({ ifd0: [short(0x0100, 1), short(0x0101, 1)] }));
-    assert.equal(view(r).summary.items[0].status, 'none');
-  });
-  bug('U57: serial number and owner are exported without a camera make', async () => {
-    const r = await analyze(I.jpeg([J.exif(I.tiff({ ifd0: [], exif: [ascii(0xa430, 'Ann'), ascii(0xa431, 'SN1')] }))]));
-    const { model, json } = view(r);
-    assert.equal(model.hasCamera, true);
-    assert.equal(json.camera.bodySerialNumber, 'SN1');
-  });
-  bug('U58: the camera name does not repeat the brand', async () => {
-    const r = await analyze(I.jpeg([J.exif(I.tiff({ ifd0: [ascii(0x010f, 'NIKON CORPORATION'), ascii(0x0110, 'NIKON D850')] }))]));
-    assert.equal(view(r).summary.items[1].detail, 'NIKON D850');
-  });
-  bug('U59: one animation frame is not "1 frames"', async () => {
-    assert.doesNotMatch(view(await analyze(I.png({ apng: { frames: 1 } }))).summary.items.at(-1).detail, /^1 frames/);
-  });
-  bug('U60: the JSON export does not depend on the browser language', (t) => {
-    const x = () => JSON.stringify(exif({ exif: [{ tag: 0x927c, type: T.UNDEFINED, value: new Uint8Array(1234) }] }).groups);
-    const english = x();
-    t.mock.method(Number.prototype, 'toLocaleString', function german() { return new Intl.NumberFormat('de').format(this); });
-    assert.equal(x(), english);
-  });
 });

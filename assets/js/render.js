@@ -13,7 +13,7 @@
   'use strict';
 
   const {
-    LARGE_FILE_SIZE, formatBytes, hasValue, summaryModel
+    LARGE_FILE_SIZE, formatBytes, hasValue, hasExif, plural, summaryModel
   } = global.PixelPeekView;
 
   /* ------------------------------------------------------------------ *
@@ -225,7 +225,7 @@
     return h(
       'details',
       { class: 'raw-tags' },
-      h('summary', {}, h('span', { text: `Show all ${exif.tagCount} raw tags` })),
+      h('summary', {}, h('span', { text: exif.tagCount === 1 ? 'Show the raw tag' : `Show all ${plural(exif.tagCount, 'raw tag')}` })),
       exif.groups.map((g) =>
         h(
           'div',
@@ -297,10 +297,10 @@
     cards.push(
       card({
         id: 'card-exif',
-        title: 'EXIF metadata',
+        title: result.exif && !hasExif(result) ? 'TIFF tags' : 'EXIF metadata',
         icon: 'aperture',
-        subtitle: result.kind === 'tiff' ? 'TIFF / EXIF tags' : 'Capture and processing details',
-        badge: result.exif ? { tone: 'accent', text: `${result.exif.tagCount} tags` } : { tone: 'neutral', text: 'Not found' },
+        subtitle: result.kind !== 'tiff' ? 'Capture and processing details' : hasExif(result) ? 'TIFF and EXIF tags' : 'No EXIF metadata in this file',
+        badge: result.exif ? { tone: 'accent', text: plural(result.exif.tagCount, 'tag') } : { tone: 'neutral', text: 'Not found' },
         wide: true,
         children: exifChildren,
       }),

@@ -4,6 +4,8 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const I = require('../helpers/images.js');
 const MD = require('../helpers/load.js').metadata();
+const E = require('../../assets/js/exif.js');
+const TIFF = require('../../assets/js/tiff.js');
 const V = require('../../assets/js/view.js');
 
 const analyze = (u8) => MD.analyze(Uint8Array.from(u8).buffer);
@@ -14,6 +16,15 @@ const build = async (u8, name, preview = { ok: false }, pixels = null) => {
   const model = V.buildModel(f, result, preview, pixels);
   return { result, f, model, summary: V.summaryModel(f, result, model), json: V.buildExport(f, result, model, pixels) };
 };
+const { T, J } = I;
+const ascii = (tag, value) => ({ tag, type: T.ASCII, value });
+const short = (tag, value) => ({ tag, type: T.SHORT, value });
+const view = (result) => {
+  const f = file('a.png');
+  const model = V.buildModel(f, result, { ok: false }, null);
+  return { model, summary: V.summaryModel(f, result, model), json: V.buildExport(f, result, model, null) };
+};
+const exif = (opts) => E.interpretExif(TIFF.parseTiff(I.tiff({ ifd0: [], ...opts }).buffer, 0, I.tiff({ ifd0: [], ...opts }).length));
 const row = (rows, key) => rows.find((r) => r.key === key);
 
 describe('view.js: helpers', () => {
@@ -62,7 +73,64 @@ describe('view.js: helpers', () => {
   });
 });
 
+describe('view.js: camera names', () => {
+  it('names the camera once, with the brand as people write it', () => {
+    for (const [make, model, name] of [
+      ['NIKON CORPORATION', 'NIKON D850', 'Nikon D850'], ['Canon', 'Canon EOS R5', 'Canon EOS R5'], ['SONY', 'ILCE-7M3', 'Sony ILCE-7M3'],
+      ['OLYMPUS IMAGING CORP.', 'E-M5', 'Olympus E-M5'], ['EASTMAN KODAK COMPANY', 'KODAK EASYSHARE C613', 'Kodak EASYSHARE C613'], ['Apple', 'iPhone 15 Pro', 'Apple iPhone 15 Pro'],
+      ['LEICA CAMERA AG', 'LEICA Q2', 'Leica Q2'], ['FUJIFILM', 'X-T5', 'Fujifilm X-T5'], ['PENTAX', 'PENTAX', 'Pentax'], ['Acme Optical Co., Ltd.', 'Z1', 'Acme Z1'],
+      ['TestCam', 'TestCam Model 7', 'TestCam Model 7'], ['Canon', undefined, 'Canon'], [undefined, 'X100', 'X100'], [undefined, undefined, ''],
+    ]) assert.equal(V.cameraName(make, model), name, `${make} + ${model}`);
+  });
+
+  it('counts in words', () => {
+    assert.deepEqual([V.plural(0, 'tag'), V.plural(1, 'tag'), V.plural(1234, 'tag'), V.plural(1, 'entry', 'entries'), V.plural(2, 'entry', 'entries')],
+      ['0 tags', '1 tag', '1,234 tags', '1 entry', '2 entries']);
+  });
+});
+
 describe('view.js: model variants', () => {
+  it('lists a TIFF as having EXIF only when it has', async () => {
+    const tags = [{ tag: 0x0100, type: I.T.SHORT, value: 1 }, { tag: 0x0101, type: I.T.SHORT, value: 1 }, { tag: 0x0131, type: I.T.ASCII, value: 'Scan' }];
+    const plain = await build(I.tiff({ ifd0: tags }), 'a.tif');
+    assert.equal(plain.summary.items[0].detail, 'None, only 3 TIFF tags');
+    assert.equal(plain.json.exif, null);
+    assert.deepEqual(plain.json.tiff, { software: 'Scan' });
+    assert.ok(plain.json.rawTags);
+    const full = await build(I.tiff({ ifd0: tags, exif: [{ tag: 0x8827, type: I.T.SHORT, value: 100 }] }), 'a.tif');
+    assert.equal(full.summary.items[0].status, 'ok');
+    assert.equal(full.json.exif.iso, '100');
+    assert.equal(full.json.tiff, null);
+  });
+
+  it('a plain TIFF without EXIF is not listed as having EXIF metadata', async () => {
+    const r = await analyze(I.tiff({ ifd0: [short(0x0100, 1), short(0x0101, 1)] }));
+    assert.equal(view(r).summary.items[0].status, 'none');
+  });
+
+  it('serial number and owner are exported without a camera make', async () => {
+    const r = await analyze(I.jpeg([J.exif(I.tiff({ ifd0: [], exif: [ascii(0xa430, 'Ann'), ascii(0xa431, 'SN1')] }))]));
+    const { model, json } = view(r);
+    assert.equal(model.hasCamera, true);
+    assert.equal(json.camera.bodySerialNumber, 'SN1');
+  });
+
+  it('the camera name does not repeat the brand', async () => {
+    const r = await analyze(I.jpeg([J.exif(I.tiff({ ifd0: [ascii(0x010f, 'NIKON CORPORATION'), ascii(0x0110, 'NIKON D850')] }))]));
+    assert.equal(view(r).summary.items[1].detail, 'Nikon D850');
+  });
+
+  it('one animation frame is not "1 frames"', async () => {
+    assert.doesNotMatch(view(await analyze(I.png({ apng: { frames: 1 } }))).summary.items.at(-1).detail, /^1 frames/);
+  });
+
+  it('the JSON export does not depend on the browser language', (t) => {
+    const x = () => JSON.stringify(exif({ exif: [{ tag: 0x927c, type: T.UNDEFINED, value: new Uint8Array(1234) }] }).groups);
+    const english = x();
+    t.mock.method(Number.prototype, 'toLocaleString', function german() { return new Intl.NumberFormat('de').format(this); });
+    assert.equal(x(), english);
+  });
+
   it('describes an image with no metadata', async () => {
     const { model, summary, json } = await build(I.png({ colorType: 2 }), 'plain.png');
     assert.deepEqual(summary.items.map((i) => `${i.label}: ${i.detail}`), [

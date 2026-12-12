@@ -12,6 +12,8 @@
 (function (global) {
   'use strict';
 
+  const { fmtInt } = global.PixelPeekBytes || require('./bytes.js');
+
   /* ------------------------------------------------------------------ *
    * Limits for accepted files
    * ------------------------------------------------------------------ */
@@ -71,6 +73,9 @@
     }
   }
 
+  /** plural(1, 'tag') is "1 tag", plural(1234, 'tag') is "1,234 tags". */
+  const plural = (n, one, many = `${one}s`) => `${fmtInt(n)} ${n === 1 ? one : many}`;
+
   function extensionOf(name) {
     const m = /\.([a-z0-9]+)$/i.exec(name || '');
     return m ? m[1].toLowerCase() : '';
@@ -116,7 +121,7 @@
       { key: 'fileName', label: 'File name', value: file.name, mono: false },
       { key: 'format', label: 'Format', value: `${result.format}${file.name && extensionOf(file.name) ? ` (.${extensionOf(file.name)})` : ''}` },
       { key: 'mimeType', label: 'MIME type', value: result.mime + (file.type && file.type !== result.mime ? ` (browser reported ${file.type})` : '') },
-      { key: 'fileSize', label: 'File size', value: `${formatBytes(file.size)} (${file.size.toLocaleString()} bytes)` },
+      { key: 'fileSize', label: 'File size', value: `${formatBytes(file.size)} (${fmtInt(file.size)} bytes)` },
       { key: 'dimensions', label: 'Dimensions', value: w && hgt ? `${w} × ${hgt} px` : null },
       { key: 'aspectRatio', label: 'Aspect ratio', value: aspectRatio(w, hgt) },
       { key: 'lastModified', label: 'Last modified', value: formatDate(file.lastModified), mono: false, empty: 'Not reported by browser' },
@@ -124,7 +129,7 @@
     ];
 
     const additional = [
-      { key: 'pixelCount', label: 'Pixel count', value: pixelCount ? `${pixelCount.toLocaleString()} pixels` : null },
+      { key: 'pixelCount', label: 'Pixel count', value: pixelCount ? `${fmtInt(pixelCount)} pixels` : null },
       { key: 'megapixels', label: 'Megapixels', value: pixelCount ? `${(pixelCount / 1e6).toFixed(2)} MP` : null },
       rotated && w && hgt ? { key: 'displayDimensions', label: 'Displayed as', value: `${hgt} × ${w} px (after EXIF rotation)` } : null,
       { key: 'colorModel', label: 'Color model', value: result.colorModel },
@@ -143,7 +148,7 @@
         ? {
             key: 'animation',
             label: 'Animation',
-            value: [`${result.animation.frames} frames`, result.animation.durationMs ? formatDuration(result.animation.durationMs) : null, result.animation.loop ? `loop: ${result.animation.loop}` : null].filter(Boolean).join(' · '),
+            value: [plural(result.animation.frames, 'frame'), result.animation.durationMs ? formatDuration(result.animation.durationMs) : null, result.animation.loop ? `loop: ${result.animation.loop}` : null].filter(Boolean).join(' · '),
           }
         : null,
       ...result.encoding.map(([label, value]) => ({ key: label, label, value })),
@@ -167,7 +172,7 @@
       { key: 'lensSerialNumber', label: 'Lens serial number', value: exif.lensSerialNumber },
       { key: 'cameraOwner', label: 'Camera owner', value: exif.cameraOwner },
     ];
-    const hasCamera = ['make', 'model', 'lensMake', 'lensModel'].some((k) => hasValue(exif[k]));
+    const hasCamera = camera.some((r) => hasValue(r.value));
 
     const exifRows = [
       { key: 'dateTaken', label: 'Date taken', value: exif.dateTaken },
@@ -257,7 +262,8 @@
       colorProfile: result.icc,
       animation: result.animation,
       camera: model.hasCamera ? rowsToObject(model.camera) : null,
-      exif: result.exif ? rowsToObject(model.exifRows) : null,
+      exif: hasExif(result) ? rowsToObject(model.exifRows) : null,
+      tiff: result.exif && !hasExif(result) ? rowsToObject(model.exifRows.filter((r) => hasValue(r.value))) : null,
       gps: result.gps,
       xmp: result.xmp && result.xmp.fields.length ? Object.fromEntries(result.xmp.fields.map((f) => [f.key, f.value])) : null,
       embeddedText: result.text.length ? result.text : null,
@@ -269,6 +275,31 @@
     };
   }
 
+  /**
+   * Every TIFF file has tags for its size and layout. Only an EXIF or GPS
+   * directory makes them EXIF metadata; other formats have tags only then.
+   */
+  const hasExif = (result) => !!result.exif && (result.kind !== 'tiff' || result.exif.hasExifIfd || !!result.gps);
+
+  // How the brands write themselves, for makers that fill in "NIKON CORPORATION" and the like.
+  const BRANDS = new Map(
+    ['Apple', 'Canon', 'Casio', 'DJI', 'Fujifilm', 'Google', 'GoPro', 'Hasselblad', 'HTC', 'Huawei', 'Kodak', 'Konica', 'Leica', 'LG', 'Minolta', 'Motorola',
+      'Nikon', 'Nokia', 'Olympus', 'OnePlus', 'Panasonic', 'Pentax', 'Ricoh', 'Samsung', 'Sigma', 'Sony', 'Xiaomi'].map((b) => [b.toLowerCase(), b]),
+  );
+  const COMPANY_SUFFIX = /[\s,]+(?:corporation|corp|company|co|ltd|limited|inc|gmbh|ag|imaging|optical|camera|electronics|techwin|digital)\b\.?/gi;
+
+  /** "Nikon D850" from "NIKON CORPORATION" and "NIKON D850". */
+  function cameraName(make, model) {
+    const words = (s) => (s || '').split(/\s+/).filter(Boolean);
+    const modelWords = words(model);
+    const ownBrand = modelWords.length > 0 && BRANDS.get(modelWords[0].toLowerCase());
+    if (ownBrand) return [ownBrand, ...modelWords.slice(1)].join(' ');
+    const brand = BRANDS.get((words(make)[0] || '').replace(/,$/, '').toLowerCase()) || words((make || '').replace(COMPANY_SUFFIX, '')).join(' ');
+    const name = modelWords.join(' ');
+    if (!brand || name.toLowerCase().startsWith(brand.toLowerCase())) return name;
+    return [brand, name].filter(Boolean).join(' ');
+  }
+
   /** Checklist items and headline for the summary card. */
   function summaryModel(file, result, model) {
     const items = [];
@@ -276,21 +307,20 @@
     const f = exif ? exif.fields : {};
 
     items.push(
-      exif
-        ? { status: 'ok', label: 'EXIF metadata', detail: `${exif.tagCount} tag${exif.tagCount === 1 ? '' : 's'} found` }
-        : { status: 'none', label: 'EXIF metadata', detail: 'None found' },
+      hasExif(result)
+        ? { status: 'ok', label: 'EXIF metadata', detail: `${plural(exif.tagCount, 'tag')} found` }
+        : { status: 'none', label: 'EXIF metadata', detail: exif ? `None, only ${plural(exif.tagCount, 'TIFF tag')}` : 'None found' },
     );
-    const cam = [f.make, f.model].filter(Boolean).join(' ');
-    const camLabel = cam && f.make && f.model && f.model.toLowerCase().startsWith(f.make.toLowerCase()) ? f.model : cam;
+    const camLabel = cameraName(f.make, f.model);
     items.push(camLabel ? { status: 'ok', label: 'Camera', detail: camLabel } : { status: 'none', label: 'Camera', detail: 'Not recorded' });
     items.push(f.dateTaken ? { status: 'ok', label: 'Capture date', detail: f.dateTaken } : { status: 'none', label: 'Capture date', detail: 'Not recorded' });
     if (result.gps && result.gps.coordinates) items.push({ status: 'warn', label: 'GPS location', detail: 'Present – reveals where the photo was taken' });
     else if (result.gps) items.push({ status: 'ok', label: 'GPS data', detail: 'Present, without coordinates' });
     else items.push({ status: 'none', label: 'GPS location', detail: 'Not present' });
     items.push(result.icc ? { status: 'ok', label: 'Color profile', detail: result.icc.description || 'Embedded' } : { status: 'none', label: 'Color profile', detail: 'None embedded' });
-    items.push(result.xmp ? { status: 'ok', label: 'XMP packet', detail: `${result.xmp.fields.length} recognized field${result.xmp.fields.length === 1 ? '' : 's'}` } : { status: 'none', label: 'XMP packet', detail: 'Not present' });
-    if (result.text.length) items.push({ status: 'ok', label: 'Embedded text', detail: `${result.text.length} entr${result.text.length === 1 ? 'y' : 'ies'}` });
-    if (result.animation) items.push({ status: 'ok', label: 'Animation', detail: `${result.animation.frames} frames` });
+    items.push(result.xmp ? { status: 'ok', label: 'XMP packet', detail: plural(result.xmp.fields.length, 'recognized field') } : { status: 'none', label: 'XMP packet', detail: 'Not present' });
+    if (result.text.length) items.push({ status: 'ok', label: 'Embedded text', detail: plural(result.text.length, 'entry', 'entries') });
+    if (result.animation) items.push({ status: 'ok', label: 'Animation', detail: plural(result.animation.frames, 'frame') });
 
     const headline = [result.format, model.w && model.h ? `${model.w} × ${model.h}` : null, model.pixelCount ? `${(model.pixelCount / 1e6).toFixed(1)} MP` : null, formatBytes(file.size)].filter(Boolean).join(' · ');
     return { headline, items };
@@ -305,7 +335,8 @@
   const api = {
     MAX_FILE_SIZE, LARGE_FILE_SIZE, ACCEPTED_EXTENSIONS, ACCEPTED_MIME, formatBytes, gcd, COMMON_RATIOS,
     aspectRatio, formatDuration, formatDate, extensionOf, toHex, isOrientationRotated, hasValue, validateFile,
-    buildModel, rowsToObject, buildExport, summaryModel, exportFileName,
+    buildModel, rowsToObject, buildExport, hasExif, cameraName, plural, summaryModel,
+    exportFileName,
   };
 
   global.PixelPeekView = api;

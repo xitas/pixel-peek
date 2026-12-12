@@ -11,7 +11,7 @@
 
   const MD = window.PixelPeekMetadata;
   const {
-    toHex, validateFile, buildModel, buildExport, exportFileName
+    toHex, validateFile, buildModel, buildExport, hasExif, plural, exportFileName
   } = window.PixelPeekView;
   const {
     h, toast, announce, copyText, flashCopied, renderSummary, renderCards, renderPreviewBadges, renderWarnings
@@ -228,7 +228,7 @@
     els.fileInput.value = '';
     els.resultsTitle.focus({ preventScroll: true });
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    announce(`Metadata loaded for ${file.name}. ${result.exif ? `${result.exif.tagCount} EXIF tags found.` : 'No EXIF metadata found.'}`);
+    announce(`Metadata loaded for ${file.name}. ${hasExif(result) ? `${plural(result.exif.tagCount, 'EXIF tag')} found.` : 'No EXIF metadata found.'}`);
   }
 
   function reset() {

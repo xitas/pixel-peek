@@ -138,8 +138,3 @@ test.fail('P10: opening results does not scroll smoothly with reduced motion', a
   await open(page, 'a.png', samplePng());
   expect(await page.evaluate(() => /** @type {any} */ (window).behavior)).not.toBe('smooth');
 });
-
-test.fail('P11: a single tag is counted as "1 tag"', async ({ page }) => {
-  await open(page, 'one.png', I.png({ before: [I.P.exif(I.tiff({ ifd0: [{ tag: 0x0131, type: I.T.ASCII, value: 'App' }] }))] }));
-  await expect(page.locator('#card-exif .badge')).toHaveText('1 tag', { timeout: 500 });
-});

@@ -2,6 +2,7 @@
 'use strict';
 const fs = require('node:fs');
 const { test, expect, samplePng, payload } = require('./fixtures.js');
+const I = require('../helpers/images.js');
 
 /** @type {string[]} */
 let dialogs = [];
@@ -119,4 +120,14 @@ test('fits a 390 px phone screen without horizontal scrolling', async ({ page })
   await expect(page.locator('#results')).toBeVisible();
   await page.locator('details.raw-tags').evaluateAll((els) => els.forEach((d) => d.setAttribute('open', '')));
   expect(await overflow()).toBe(0);
+});
+
+test('words a single tag correctly and does not call plain TIFF tags EXIF', async ({ page }) => {
+  const software = { tag: 0x0131, type: I.T.ASCII, value: 'App' };
+  await page.setInputFiles('#file-input', payload('one.png', I.png({ before: [I.P.exif(I.tiff({ ifd0: [software] }))] })));
+  await expect(page.locator('#card-exif .badge')).toHaveText('1 tag');
+  await expect(page.locator('#card-exif summary')).toHaveText('Show the raw tag');
+  await page.setInputFiles('#file-input', payload('scan.tif', I.tiff({ ifd0: [software, { tag: 0x0100, type: I.T.SHORT, value: 1 }] }), 'image/tiff'));
+  await expect(page.locator('#card-exif h3')).toHaveText('TIFF tags');
+  await expect(page.locator('#live-region')).toContainText('No EXIF metadata found');
 });
