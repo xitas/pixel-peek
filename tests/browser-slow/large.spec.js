@@ -67,7 +67,31 @@ const recordTitles = (page) =>
 /** Each title once: a file's results render twice, first without the pixel checks. */
 const titles = (page) => page.evaluate(() => /** @type {any} */ (window).titles);
 
+/*
+ * On a fast computer the worker can finish a large file before the progress
+ * panel appears (300 ms) or before a second file arrives. These tests hold
+ * the worker's results until they release them, so what they check never
+ * depends on the computer's speed. The worker still reads and parses for real.
+ */
+const holdResults = (page, on) =>
+  page.evaluate((hold) => {
+    /** @type {any} */ (window).holdResults = hold;
+  }, on);
+
 test.beforeEach(async ({ page, appUrl }) => {
+  await page.addInitScript(() => {
+    const w = /** @type {any} */ (window);
+    w.holdResults = false;
+    w.Worker = class extends w.Worker {
+      addEventListener(/** @type {string} */ type, /** @type {any} */ listener, /** @type {any} */ options) {
+        if (type !== 'message') return super.addEventListener(type, listener, options);
+        // A held result is dropped: by then a Cancel or a newer file has replaced its job.
+        return super.addEventListener('message', (/** @type {MessageEvent} */ e) => {
+          if (!(w.holdResults && e.data && e.data.type === 'result')) listener(e);
+        }, options);
+      }
+    };
+  });
   await page.goto(appUrl);
   await buildLargePng(page);
   await recordTitles(page);
@@ -79,8 +103,13 @@ test('shows the steps while a large file is parsed', async ({ page }) => {
     w.steps = [];
     new MutationObserver(() => w.steps.push(document.querySelector('#loading-step').textContent)).observe(document.querySelector('#loading-step'), { childList: true });
   });
+  await holdResults(page, true);
   await drop(page, 'large');
   await expect(page.locator('#loading')).toBeVisible();
+  await expect(page.locator('#loading-step')).toHaveText('Reading the file structure…', { timeout: 30000 });
+  // Let the result through: the worker sends it again for a new drop of the same file.
+  await holdResults(page, false);
+  await drop(page, 'large');
   await expect(page.locator('#results-title')).toHaveText('large.png', { timeout: 30000 });
   await expect(page.locator('#loading')).toBeHidden();
   expect(await page.evaluate(() => /** @type {any} */ (window).steps)).toContain('Reading the file structure…');
@@ -88,6 +117,7 @@ test('shows the steps while a large file is parsed', async ({ page }) => {
 });
 
 test('Cancel stops a large file, by mouse and by keyboard', async ({ page }) => {
+  await holdResults(page, true);
   for (const how of ['mouse', 'keyboard']) {
     await drop(page, 'large');
     await expect(page.locator('#cancel-btn')).toBeFocused();
@@ -97,6 +127,7 @@ test('Cancel stops a large file, by mouse and by keyboard', async ({ page }) => 
     await expect(page.locator('#dropzone')).toBeVisible();
   }
   // The fresh worker takes the next file; the cancelled one never shows.
+  await holdResults(page, false);
   await drop(page, 'small');
   await expect(page.locator('#results-title')).toHaveText('small.png');
   await expect(page.locator('#results')).toHaveAttribute('data-parsed-in', 'worker');
@@ -104,8 +135,10 @@ test('Cancel stops a large file, by mouse and by keyboard', async ({ page }) => 
 });
 
 test('a second file replaces the first one mid-parse', async ({ page }) => {
+  await holdResults(page, true);
   await drop(page, 'large');
   await expect(page.locator('#loading-step')).toHaveText('Reading the file structure…', { timeout: 30000 });
+  await holdResults(page, false);
   await drop(page, 'small');
   await expect(page.locator('#results-title')).toHaveText('small.png');
   await expect(page.locator('#loading')).toBeHidden();
