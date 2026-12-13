@@ -82,6 +82,9 @@
     MAX_SIDE, GRAY_TOLERANCE, toHex, sampleSize, summarize, canSampleBlob, sampleBlob,
   };
 
+  // A worker can't load script files from file://, so it is built from this source (see worker.js).
+  Object.defineProperty(api, 'moduleSource', { value: `(${pixelPeekPixels})` });
+
   global.PixelPeekPixels = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

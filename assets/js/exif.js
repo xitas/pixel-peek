@@ -7,7 +7,7 @@
  * Pure: bytes in, data out. No DOM, no network access, nothing is persisted.
  * Global: PixelPeekExif (also module.exports in Node).
  */
-(function (global) {
+(function pixelPeekExif(global) {
   'use strict';
 
   const {
@@ -624,6 +624,9 @@
     toDecimalDegrees, formatDms, formatDmsArray, formatGpsTime, genericValue, enumText, formatTagValue,
     listTags, interpretExif, interpretGps,
   };
+
+  // A worker can't load script files from file://, so it is built from this source (see worker.js).
+  Object.defineProperty(api, 'moduleSource', { value: `(${pixelPeekExif})` });
 
   global.PixelPeekExif = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

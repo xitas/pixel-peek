@@ -7,7 +7,7 @@
  * Pure: bytes in, data out. No DOM, no network access, nothing is persisted.
  * Global: PixelPeekPng (also module.exports in Node).
  */
-(function (global) {
+(function pixelPeekPng(global) {
   'use strict';
 
   const {
@@ -233,6 +233,9 @@
   const api = {
     parse: parsePng, READ_CHUNKS, PNG_COLOR_TYPES, decodeRawProfile,
   };
+
+  // A worker can't load script files from file://, so it is built from this source (see worker.js).
+  Object.defineProperty(api, 'moduleSource', { value: `(${pixelPeekPng})` });
 
   global.PixelPeekPng = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

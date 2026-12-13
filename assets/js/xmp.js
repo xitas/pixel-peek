@@ -7,7 +7,7 @@
  * Pure: bytes in, data out. No DOM, no network access, nothing is persisted.
  * Global: PixelPeekXmp (also module.exports in Node).
  */
-(function (global) {
+(function pixelPeekXmp(global) {
   'use strict';
 
   const { cleanText, truncate, utf8Length } = global.PixelPeekBytes || require('./bytes.js');
@@ -145,6 +145,9 @@
   const api = {
     XMP_PROPS, decodeEntities, parseXmp,
   };
+
+  // A worker can't load script files from file://, so it is built from this source (see worker.js).
+  Object.defineProperty(api, 'moduleSource', { value: `(${pixelPeekXmp})` });
 
   global.PixelPeekXmp = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

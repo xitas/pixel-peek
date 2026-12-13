@@ -11,7 +11,7 @@
  *   UnsupportedFormatError
  *   SUPPORTED_FORMATS
  */
-(function (global) {
+(function pixelPeekMetadata(global) {
   'use strict';
 
   const { ascii, fmtInt, MAX_TEXT_ENTRIES } = global.PixelPeekBytes || require('./bytes.js');
@@ -207,6 +207,9 @@
     AnalysisCancelled,
     SUPPORTED_FORMATS: Object.values(FORMATS).map((f) => f.name),
   };
+
+  // A worker can't load script files from file://, so it is built from this source (see worker.js).
+  Object.defineProperty(api, 'moduleSource', { value: `(${pixelPeekMetadata})` });
 
   global.PixelPeekMetadata = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

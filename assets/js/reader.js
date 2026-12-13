@@ -305,6 +305,9 @@
     HEAD_SIZE, FIRST_READ, WINDOW, ReadCancelled, createSource, readForAnalysis,
   };
 
+  // A worker can't load script files from file://, so it is built from this source (see worker.js).
+  Object.defineProperty(api, 'moduleSource', { value: `(${pixelPeekReader})` });
+
   global.PixelPeekReader = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -7,7 +7,7 @@
  * Pure: bytes in, data out. No DOM, no network access, nothing is persisted.
  * Global: PixelPeekWebp (also module.exports in Node).
  */
-(function (global) {
+(function pixelPeekWebp(global) {
   'use strict';
 
   const { decodeText, ascii, noteChunk, chunkLayout } = global.PixelPeekBytes || require('../bytes.js');
@@ -140,6 +140,9 @@
   const api = {
     parse: parseWebp, READ_CHUNKS, BITSTREAM_CHUNKS, BITSTREAM_HEADER,
   };
+
+  // A worker can't load script files from file://, so it is built from this source (see worker.js).
+  Object.defineProperty(api, 'moduleSource', { value: `(${pixelPeekWebp})` });
 
   global.PixelPeekWebp = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

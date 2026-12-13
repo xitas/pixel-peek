@@ -213,7 +213,7 @@
 
   <!-- Scripts, in load order. Plain (non-module) scripts so the page works from file://.
        Each file defines one global and uses only the files above it. All files up to
-       and including view.js are pure (no DOM) and are also loaded by the Node tests.
+       and including worker.js are pure (no DOM) and are also loaded by the Node tests.
           1. bytes.js             PixelPeekBytes     byte, text and number helpers, inflate
           2. tiff.js              PixelPeekTiff      TIFF/IFD reader
           3. exif.js              PixelPeekExif      EXIF and GPS tags, enums, formatting
@@ -228,8 +228,9 @@
          12. reader.js            PixelPeekReader    reads only the parts of a file that are needed
          13. pixels.js            PixelPeekPixels    opaque, gray and average color checks
          14. view.js              PixelPeekView      validation, row, summary and export models
-         15. render.js            PixelPeekRender    DOM: cards, rows, copy, toast
-         16. app.js               (none)             DOM: upload, preview, events
+         15. worker.js            PixelPeekWorker    runs parsing and pixel checks in a worker
+         16. render.js            PixelPeekRender    DOM: cards, rows, copy, toast
+         17. app.js               (none)             DOM: upload, preview, events
   -->
   <script src="assets/js/bytes.js"></script>
   <script src="assets/js/tiff.js"></script>
@@ -245,6 +246,7 @@
   <script src="assets/js/reader.js"></script>
   <script src="assets/js/pixels.js"></script>
   <script src="assets/js/view.js"></script>
+  <script src="assets/js/worker.js"></script>
   <script src="assets/js/render.js"></script>
   <script src="assets/js/app.js"></script>
 </body>

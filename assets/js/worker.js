@@ -1,0 +1,185 @@
+/*!
+ * PixelPeek – worker.js
+ *
+ * Runs parsing and the pixel checks in a Web Worker, so the page never
+ * freezes, however large or hostile the file.
+ *
+ * How the worker starts: a page opened from file:// may not load a worker
+ * script file, and the page's Content-Security-Policy blocks fetching one.
+ * So the worker is built from a Blob holding the source of the parser
+ * scripts the page has already loaded (their `moduleSource`), followed by
+ * workerMain below, and started from that Blob's URL. This works from disk
+ * and over http in Chrome, Edge and Firefox. The policy sets no worker-src,
+ * script-src or default-src, and a Blob URL opens no network connection,
+ * so it stays exactly as strict. If a worker can't start anyway, the
+ * analyzer says so and the page parses on its own thread in small slices.
+ *
+ * Global: PixelPeekWorker (also module.exports in Node; no DOM).
+ */
+(function pixelPeekWorker(global) {
+  'use strict';
+
+  // The scripts the worker needs, in load order.
+  const MODULES = [
+    'PixelPeekBytes', 'PixelPeekTiff', 'PixelPeekExif', 'PixelPeekIcc', 'PixelPeekXmp', 'PixelPeekJpeg', 'PixelPeekPng',
+    'PixelPeekGif', 'PixelPeekWebp', 'PixelPeekTiffFile', 'PixelPeekMetadata', 'PixelPeekPixels',
+  ];
+  const START_TIMEOUT = 5000;
+
+  /**
+   * The worker's side. Messages in: { id, type: 'analyze', buffer } and
+   * { id, type: 'pixels', file }. Messages out, with the same id:
+   * { type: 'step', step }, then { type: 'result', result } or
+   * { type: 'error', error: { name, message } }; or { type: 'pixels', supported, pixels }.
+   * It first posts { type: 'ready' }.
+   */
+  function workerMain(scope) {
+    scope.addEventListener('message', async (event) => {
+      const { type, id } = event.data || {};
+      const reply = (message) => scope.postMessage({ id, ...message });
+      if (type === 'analyze') {
+        try {
+          const result = await scope.PixelPeekMetadata.analyze(event.data.buffer, { onStep: (step) => reply({ type: 'step', step }) });
+          reply({ type: 'result', result });
+        } catch (err) {
+          reply({ type: 'error', error: { name: err && err.name, message: err && err.message } });
+        }
+      } else if (type === 'pixels') {
+        const X = scope.PixelPeekPixels;
+        if (!X.canSampleBlob(scope)) reply({ type: 'pixels', supported: false, pixels: null });
+        else reply({ type: 'pixels', supported: true, pixels: await X.sampleBlob(scope, event.data.file) });
+      }
+    });
+    scope.postMessage({ type: 'ready' });
+  }
+
+  /** The worker's whole program: the parser modules, then workerMain. */
+  function workerSource(scope) {
+    const parts = MODULES.map((name) => `${scope[name].moduleSource}(self);`);
+    parts.push(`(${workerMain})(self);`);
+    return parts.join('\n');
+  }
+
+  class JobCancelled extends Error {
+    constructor() {
+      super('The job was cancelled or replaced by a newer one.');
+      this.name = 'JobCancelled';
+    }
+  }
+
+  /**
+   * Starts the worker and runs jobs in it. Each job gets a new, higher id,
+   * and only the newest counts: starting a job stops one still running (the
+   * worker is replaced, which is immediate), and replies for any other id
+   * are ignored.
+   *
+   * analyze() and pixels() resolve with null when no worker can run them,
+   * so the caller does the work itself.
+   */
+  function createAnalyzer({ scope = global, timeout = START_TIMEOUT } = {}) {
+    let url = null;
+    let worker = null;
+    let ready = null;
+    let lastId = 0;
+    let job = null;
+
+    function onMessage(msg) {
+      if (!job || !msg || msg.id !== job.id) return; // from a job that no longer counts
+      if (msg.type === 'step') {
+        if (job.onStep) job.onStep(msg.step);
+        return;
+      }
+      const finished = job;
+      job = null;
+      if (msg.type === 'error') finished.reject(Object.assign(new Error(msg.error.message), { name: msg.error.name }));
+      else finished.resolve(msg);
+    }
+
+    function stop() {
+      if (worker) worker.terminate();
+      worker = null;
+      ready = null;
+      if (job) {
+        job.reject(new JobCancelled());
+        job = null;
+      }
+    }
+
+    function start() {
+      ready = new Promise((resolve) => {
+        let timer = null;
+        const done = (ok) => {
+          clearTimeout(timer);
+          resolve(ok);
+        };
+        try {
+          url = url || scope.URL.createObjectURL(new scope.Blob([workerSource(scope)], { type: 'text/javascript' }));
+          worker = new scope.Worker(url);
+        } catch (err) {
+          worker = null;
+          resolve(false);
+          return;
+        }
+        const own = worker;
+        timer = setTimeout(() => done(false), timeout);
+        own.addEventListener('message', (e) => {
+          if (own !== worker) return;
+          if (e.data && e.data.type === 'ready') done(true);
+          else onMessage(e.data);
+        });
+        own.addEventListener('error', (e) => {
+          if (e && e.preventDefault) e.preventDefault();
+          if (own !== worker) return;
+          done(false);
+          // A worker that fails mid-job (out of memory, for example) is replaced.
+          const failed = job;
+          job = null;
+          worker.terminate();
+          worker = null;
+          ready = null;
+          if (failed) failed.reject(Object.assign(new Error('The background worker stopped.'), { name: 'WorkerFailed' }));
+        });
+      });
+      return ready;
+    }
+
+    async function run(message, transfer, onStep) {
+      if (job) stop();
+      const id = ++lastId;
+      const ok = await (ready || start());
+      if (id !== lastId) throw new JobCancelled(); // a newer job started while this one waited
+      if (!ok || !worker) return null;
+      return new Promise((resolve, reject) => {
+        job = { id, resolve, reject, onStep };
+        worker.postMessage({ ...message, id }, transfer);
+      });
+    }
+
+    return {
+      /** Resolves true once a worker runs, false if none can start. */
+      ready: () => ready || start(),
+      /** The analyze() result for `buffer`, which is moved to the worker without a copy. */
+      analyze: (buffer, onStep) => run({ type: 'analyze', buffer }, [buffer], onStep).then((reply) => reply && reply.result),
+      /** { pixels } (null if the image can't be decoded), or null if the worker can't check pixels. */
+      pixels: (file) => run({ type: 'pixels', file }, []).then((reply) => (reply && reply.supported ? { pixels: reply.pixels } : null)),
+      /** Stop the running job, if any, and have a fresh worker ready. */
+      cancel() {
+        lastId++;
+        if (job) stop();
+      },
+      get lastId() {
+        return lastId;
+      },
+    };
+  }
+
+  const api = {
+    MODULES, START_TIMEOUT, JobCancelled, workerMain, workerSource, createAnalyzer,
+  };
+
+  // A worker can't load script files from file://, so it is built from this source (see above).
+  Object.defineProperty(api, 'moduleSource', { value: `(${pixelPeekWorker})` });
+
+  global.PixelPeekWorker = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);

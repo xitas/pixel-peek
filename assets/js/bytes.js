@@ -7,7 +7,7 @@
  * Pure: bytes in, data out. No DOM, no network access, nothing is persisted.
  * Global: PixelPeekBytes (also module.exports in Node).
  */
-(function (global) {
+(function pixelPeekBytes(global) {
   'use strict';
 
   /* ================================================================== *
@@ -197,6 +197,9 @@
     MAX_LAYOUT_ENTRIES, ascii, decodeText, utf8Length, cleanText, truncate, round, fmtNum, fmtInt, first, num,
     str, pad2, indexOfByte, isPrintable, inflateBudget, inflate, addText, noteChunk, chunkLayout,
   };
+
+  // A worker can't load script files from file://, so it is built from this source (see worker.js).
+  Object.defineProperty(api, 'moduleSource', { value: `(${pixelPeekBytes})` });
 
   global.PixelPeekBytes = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

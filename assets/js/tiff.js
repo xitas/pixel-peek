@@ -8,7 +8,7 @@
  * Pure: bytes in, data out. No DOM, no network access, nothing is persisted.
  * Global: PixelPeekTiff (also module.exports in Node).
  */
-(function (global) {
+(function pixelPeekTiff(global) {
   'use strict';
 
   const { decodeText, ascii, cleanText, num, fmtInt } = global.PixelPeekBytes || require('./bytes.js');
@@ -183,6 +183,9 @@
   const api = {
     TYPE_SIZES, MAX_IFD_ENTRIES, MAX_ARRAY_VALUES, MAX_DIRECTORIES, VALUE_BUDGET_FACTOR, VALUE_BUDGET_SLACK, getTag, parseTiff, tiffFromBytes,
   };
+
+  // A worker can't load script files from file://, so it is built from this source (see worker.js).
+  Object.defineProperty(api, 'moduleSource', { value: `(${pixelPeekTiff})` });
 
   global.PixelPeekTiff = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

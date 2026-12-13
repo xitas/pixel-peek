@@ -9,7 +9,7 @@
  * Pure: data in, data out. No network access, nothing is persisted.
  * Global: PixelPeekView (also module.exports in Node).
  */
-(function (global) {
+(function pixelPeekView(global) {
   'use strict';
 
   const { fmtInt } = global.PixelPeekBytes || require('./bytes.js');
@@ -357,6 +357,9 @@
     buildModel, rowsToObject, buildExport, hasExif, cameraName, plural, summaryModel,
     exportFileName,
   };
+
+  // A worker can't load script files from file://, so it is built from this source (see worker.js).
+  Object.defineProperty(api, 'moduleSource', { value: `(${pixelPeekView})` });
 
   global.PixelPeekView = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
