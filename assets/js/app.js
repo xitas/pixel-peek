@@ -203,8 +203,8 @@
   /* ------------------------------------------------------------------ *
    * Parsing: in the worker, or on the page's own thread in small slices
    * ------------------------------------------------------------------ */
-  const yieldToPage = () =>
-    window.scheduler && typeof window.scheduler.yield === 'function' ? window.scheduler.yield() : new Promise((resolve) => setTimeout(resolve, 0));
+  // A plain task, not scheduler.yield(): that resumes ahead of drawing, so frames would wait.
+  const yieldToPage = () => new Promise((resolve) => setTimeout(resolve, 0));
 
   /** A pause for analyze() that lets the page respond every SLICE_MS, and stops work for an old file. */
   function slicer(token) {
@@ -220,26 +220,22 @@
   }
 
   async function parse(file, token, onStep) {
-    // Only the parts of the file the parsers need (see reader.js).
-    const read = () =>
-      window.PixelPeekReader.readForAnalysis(file, {
-        isCancelled: () => token !== state.token,
-        onProgress: (done, total) => token === state.token && showBytes(done, total),
-      });
-    let { buffer } = await read();
-    if (token !== state.token) return null;
+    const onProgress = (done, total) => token === state.token && showBytes(done, total);
     try {
-      const result = await analyzer.analyze(buffer, onStep); // the buffer moves to the worker
+      // The worker reads only the parts it needs (see reader.js); the file is passed, not copied.
+      const result = await analyzer.analyze(file, { onStep, onProgress });
       if (result) {
         state.parsedIn = 'worker';
         return result;
       }
     } catch (err) {
       if (err.name !== 'WorkerFailed') throw err;
-      ({ buffer } = await read()); // the buffer went to the worker that stopped
     }
+    // No worker: the same work on the page's thread, in slices.
     state.parsedIn = 'page';
-    return MD.analyze(buffer, { onStep, pause: slicer(token) });
+    const pause = slicer(token);
+    const { buffer } = await window.PixelPeekReader.readForAnalysis(file, { isCancelled: () => token !== state.token, pause, onProgress });
+    return MD.analyze(buffer, { onStep, pause });
   }
 
   async function handleFile(file, { pasted = false } = {}) {

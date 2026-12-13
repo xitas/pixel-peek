@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const I = require('../helpers/images.js');
 const { FakeWorker, tick } = require('../helpers/fake-worker.js');
 const MD = require('../helpers/load.js').metadata();
+require('../../assets/js/reader.js');
 require('../../assets/js/pixels.js');
 const WK = require('../../assets/js/worker.js');
 
@@ -34,21 +35,24 @@ describe('worker: source', () => {
 });
 
 describe('worker: messages', () => {
-  it('analyzes in the worker with steps, moving the buffer without a copy', async () => {
+  it('reads and analyzes a file in the worker, with progress and steps', async () => {
     const a = analyzer();
     assert.equal(await a.ready(), true);
-    const buffer = Uint8Array.from(png()).buffer;
+    const file = new Blob([png()]);
     const steps = [];
-    const result = await a.analyze(buffer, (s) => steps.push(s));
-    assert.equal(buffer.byteLength, 0, 'the buffer was transferred');
+    const progress = [];
+    const result = await a.analyze(file, { onStep: (s) => steps.push(s), onProgress: (done, total) => progress.push([done, total]) });
     assert.deepEqual(result, await MD.analyze(Uint8Array.from(png()).buffer));
     assert.deepEqual(steps, ['structure', 'icc', 'text', 'exif']);
-    assert.deepEqual(Object.keys(FakeWorker.started[0].received[0]).sort(), ['buffer', 'id', 'type']);
+    assert.deepEqual(progress, [[file.size, file.size]]);
+    const sent = FakeWorker.started[0].received[0];
+    assert.deepEqual(Object.keys(sent).sort(), ['file', 'id', 'type']);
+    assert.equal(sent.file, file, 'the page passes the file itself, not its bytes; the worker reads them');
   });
 
   it('passes errors on by name', async () => {
     const a = analyzer();
-    await assert.rejects(a.analyze(new Uint8Array(20).buffer), { name: 'UnsupportedFormatError', message: /doesn't look like a supported image/ });
+    await assert.rejects(a.analyze(new Blob([new Uint8Array(20)])), { name: 'UnsupportedFormatError', message: /doesn't look like a supported image/ });
   });
 
   it('checks pixels where the worker can, and says when it can not', async () => {
@@ -69,10 +73,10 @@ describe('worker: job ids', () => {
   it('gives every job a higher id, and a newer job replaces the running one', async () => {
     const a = analyzer();
     await a.ready();
-    const first = a.analyze(Uint8Array.from(png()).buffer);
+    const first = a.analyze(new Blob([png()]));
     const firstId = a.lastId;
     await tick(); // the first job is now running in the worker
-    const second = a.analyze(Uint8Array.from(I.gif()).buffer);
+    const second = a.analyze(new Blob([I.gif()]));
     assert.equal(a.lastId, firstId + 1);
     await assert.rejects(first, { name: 'JobCancelled' });
     assert.equal((await second).format, 'GIF');
@@ -83,8 +87,8 @@ describe('worker: job ids', () => {
   it('does not replace an idle worker for a job that replaces one still waiting', async () => {
     const a = analyzer();
     await a.ready();
-    const first = a.analyze(Uint8Array.from(png()).buffer);
-    const second = a.analyze(Uint8Array.from(I.gif()).buffer);
+    const first = a.analyze(new Blob([png()]));
+    const second = a.analyze(new Blob([I.gif()]));
     await assert.rejects(first, { name: 'JobCancelled' });
     assert.equal((await second).format, 'GIF');
     assert.equal(FakeWorker.started.length, 1);
@@ -93,7 +97,7 @@ describe('worker: job ids', () => {
   it('ignores replies for other ids', async () => {
     const a = analyzer();
     await a.ready();
-    const job = a.analyze(Uint8Array.from(png()).buffer);
+    const job = a.analyze(new Blob([png()]));
     const w = FakeWorker.started[0];
     w.emit('message', { data: { id: a.lastId - 1, type: 'result', result: 'old' } });
     w.emit('message', { data: { id: a.lastId + 1, type: 'result', result: 'future' } });
@@ -103,17 +107,17 @@ describe('worker: job ids', () => {
   it('cancel stops the job and has a fresh worker ready', async () => {
     const a = analyzer();
     await a.ready();
-    const job = a.analyze(Uint8Array.from(png()).buffer);
+    const job = a.analyze(new Blob([png()]));
     a.cancel();
     await assert.rejects(job, { name: 'JobCancelled' });
-    assert.equal((await a.analyze(Uint8Array.from(I.gif()).buffer)).format, 'GIF');
+    assert.equal((await a.analyze(new Blob([I.gif()]))).format, 'GIF');
     a.cancel();
     a.cancel(); // with nothing running, nothing happens
   });
 
   it('cancels a job that is still waiting for the worker to start', async () => {
     const a = analyzer();
-    const job = a.analyze(Uint8Array.from(png()).buffer);
+    const job = a.analyze(new Blob([png()]));
     a.cancel();
     await assert.rejects(job, { name: 'JobCancelled' });
   });
@@ -121,12 +125,9 @@ describe('worker: job ids', () => {
 
 describe('worker: fallback', () => {
   it('resolves null when no worker can start, so the page parses itself', async () => {
-    assert.equal(await WK.createAnalyzer({ scope: { ...scope, Worker: undefined } }).analyze(new ArrayBuffer(8)), null);
+    assert.equal(await WK.createAnalyzer({ scope: { ...scope, Worker: undefined } }).analyze(new Blob([png()])), null);
     FakeWorker.failToStart = true;
-    const a = analyzer();
-    const buffer = Uint8Array.from(png()).buffer;
-    assert.equal(await a.analyze(buffer), null);
-    assert.equal(buffer.byteLength > 0, true, 'the buffer is still there');
+    assert.equal(await analyzer().analyze(new Blob([png()])), null);
     const silent = class extends FakeWorker { emit() {} };
     assert.equal(await WK.createAnalyzer({ scope: { ...scope, Worker: silent }, timeout: 50 }).ready(), false, 'no answer in time');
   });
@@ -134,11 +135,11 @@ describe('worker: fallback', () => {
   it('rejects the job when the worker fails while running it', async () => {
     const a = analyzer();
     await a.ready();
-    const job = a.analyze(Uint8Array.from(png()).buffer);
+    const job = a.analyze(new Blob([png()]));
     await tick();
     FakeWorker.started[0].emit('error', { message: 'out of memory' });
     await assert.rejects(job, { name: 'WorkerFailed' });
     await tick();
-    assert.equal((await a.analyze(Uint8Array.from(I.gif()).buffer)).format, 'GIF', 'a new worker takes over');
+    assert.equal((await a.analyze(new Blob([I.gif()]))).format, 'GIF', 'a new worker takes over');
   });
 });

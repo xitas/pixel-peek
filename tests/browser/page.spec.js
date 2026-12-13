@@ -107,12 +107,21 @@ test('says when pixels were only sampled', async ({ page }) => {
   await expect(pixelRow(page, 'Transparent pixels')).toHaveText(/^(None found in a sample|Yes – some pixels are not fully opaque)$/);
 });
 
-/** Make reading never finish, so the progress panel stays up. */
+/** From now on, jobs sent to the worker never finish, so the progress panel stays up. */
 const stall = (page) => page.evaluate(() => {
-  /** @type {any} */ (window).PixelPeekReader.readForAnalysis = () => new Promise(() => {});
+  /** @type {any} */ (window).stallJobs = true;
 });
 
 test('P2: shows progress for slow files, and Cancel goes back to where the user was', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = /** @type {any} */ (window);
+    w.Worker = class extends w.Worker {
+      postMessage(/** @type {any} */ message) {
+        if (!w.stallJobs) super.postMessage(message);
+      }
+    };
+  });
+  await page.reload();
   // On the results of an earlier file, by keyboard: Escape cancels.
   await open(page, 'first.png', samplePng());
   await stall(page);

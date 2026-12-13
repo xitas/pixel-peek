@@ -1,8 +1,8 @@
 /*!
  * PixelPeek – worker.js
  *
- * Runs parsing and the pixel checks in a Web Worker, so the page never
- * freezes, however large or hostile the file.
+ * Reads, parses and checks the pixels of a file in a Web Worker, so the
+ * page never freezes, however large or hostile the file.
  *
  * How the worker starts: a page opened from file:// may not load a worker
  * script file, and the page's Content-Security-Policy blocks fetching one.
@@ -22,13 +22,15 @@
   // The scripts the worker needs, in load order.
   const MODULES = [
     'PixelPeekBytes', 'PixelPeekTiff', 'PixelPeekExif', 'PixelPeekIcc', 'PixelPeekXmp', 'PixelPeekJpeg', 'PixelPeekPng',
-    'PixelPeekGif', 'PixelPeekWebp', 'PixelPeekTiffFile', 'PixelPeekMetadata', 'PixelPeekPixels',
+    'PixelPeekGif', 'PixelPeekWebp', 'PixelPeekTiffFile', 'PixelPeekMetadata', 'PixelPeekReader', 'PixelPeekPixels',
   ];
   const START_TIMEOUT = 5000;
 
   /**
-   * The worker's side. Messages in: { id, type: 'analyze', buffer } and
-   * { id, type: 'pixels', file }. Messages out, with the same id:
+   * The worker's side. Messages in: { id, type: 'analyze', file } and
+   * { id, type: 'pixels', file }. A File crosses to a worker as a reference,
+   * so its bytes are never copied: the worker reads the slices it needs itself.
+   * Messages out, with the same id: { type: 'progress', done, total } and
    * { type: 'step', step }, then { type: 'result', result } or
    * { type: 'error', error: { name, message } }; or { type: 'pixels', supported, pixels }.
    * It first posts { type: 'ready' }.
@@ -39,7 +41,9 @@
       const reply = (message) => scope.postMessage({ id, ...message });
       if (type === 'analyze') {
         try {
-          const result = await scope.PixelPeekMetadata.analyze(event.data.buffer, { onStep: (step) => reply({ type: 'step', step }) });
+          const onProgress = (done, total) => reply({ type: 'progress', done, total });
+          const { buffer } = await scope.PixelPeekReader.readForAnalysis(event.data.file, { onProgress });
+          const result = await scope.PixelPeekMetadata.analyze(buffer, { onStep: (step) => reply({ type: 'step', step }) });
           reply({ type: 'result', result });
         } catch (err) {
           reply({ type: 'error', error: { name: err && err.name, message: err && err.message } });
@@ -85,8 +89,8 @@
 
     function onMessage(msg) {
       if (!job || !msg || msg.id !== job.id) return; // from a job that no longer counts
-      if (msg.type === 'step') {
-        if (job.onStep) job.onStep(msg.step);
+      if (msg.type === 'step' || msg.type === 'progress') {
+        if (job.onUpdate) job.onUpdate(msg);
         return;
       }
       const finished = job;
@@ -143,25 +147,32 @@
       return ready;
     }
 
-    async function run(message, transfer, onStep) {
+    async function run(message, onUpdate) {
       if (job) stop();
       const id = ++lastId;
       const ok = await (ready || start());
       if (id !== lastId) throw new JobCancelled(); // a newer job started while this one waited
       if (!ok || !worker) return null;
       return new Promise((resolve, reject) => {
-        job = { id, resolve, reject, onStep };
-        worker.postMessage({ ...message, id }, transfer);
+        job = { id, resolve, reject, onUpdate };
+        worker.postMessage({ ...message, id });
       });
     }
 
     return {
       /** Resolves true once a worker runs, false if none can start. */
       ready: () => ready || start(),
-      /** The analyze() result for `buffer`, which is moved to the worker without a copy. */
-      analyze: (buffer, onStep) => run({ type: 'analyze', buffer }, [buffer], onStep).then((reply) => reply && reply.result),
+      /**
+       * The analyze() result for a File or Blob, read and parsed in the worker.
+       * onStep(step) and onProgress(bytesRead, size) report how far it is.
+       */
+      analyze: (file, { onStep = null, onProgress = null } = {}) =>
+        run({ type: 'analyze', file }, (msg) => {
+          if (msg.type === 'step' && onStep) onStep(msg.step);
+          if (msg.type === 'progress' && onProgress) onProgress(msg.done, msg.total);
+        }).then((reply) => reply && reply.result),
       /** { pixels } (null if the image can't be decoded), or null if the worker can't check pixels. */
-      pixels: (file) => run({ type: 'pixels', file }, []).then((reply) => (reply && reply.supported ? { pixels: reply.pixels } : null)),
+      pixels: (file) => run({ type: 'pixels', file }).then((reply) => (reply && reply.supported ? { pixels: reply.pixels } : null)),
       /** Stop the running job, if any, and have a fresh worker ready. */
       cancel() {
         lastId++;
