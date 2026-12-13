@@ -168,6 +168,20 @@ describe('view.js: model variants', () => {
     assert.equal(row(model.basic, 'dimensions').value, null);
   });
 
+  it('shows pixel checks as pending, then done or impossible', async () => {
+    const result = await analyze(I.png());
+    const rows = (pixels) => V.buildModel(file('x'), result, { ok: false }, pixels).analysis;
+    assert.deepEqual(rows(undefined).map((r) => [r.key, r.value, r.empty]), [['transparentPixels', null, 'Checking…'], ['averageColor', null, 'Checking…'], ['grayscale', null, 'Checking…']]);
+    assert.equal(rows(null), null);
+    assert.equal(V.buildExport(file('x'), result, V.buildModel(file('x'), result, { ok: false }, undefined), undefined).pixelAnalysis, null);
+  });
+
+  it('explains why a preview is missing', async () => {
+    assert.match(V.previewProblem(await analyze(I.tiff({ ifd0: [] }))), /^Most browsers can't display TIFF images\./);
+    assert.match(V.previewProblem(await analyze(I.png())), /^Your browser couldn't display this image: its image data may be damaged/);
+    for (const step of ['read', 'structure', 'exif', 'icc', 'xmp', 'text']) assert.match(V.STEP_TEXT[step], /^Reading .+…$/);
+  });
+
   it('marks pasted images instead of dating them', async () => {
     const result = await analyze(I.png());
     const of = (options) => {

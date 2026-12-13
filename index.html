@@ -114,7 +114,7 @@
     </section>
 
     <!-- ============ Results ============ -->
-    <section id="results" class="results" aria-labelledby="results-title" hidden>
+    <section id="results" class="results" aria-labelledby="results-title" aria-busy="false" hidden>
       <div class="results-toolbar">
         <div class="results-heading">
           <p class="eyebrow" id="results-meta"></p>
@@ -146,7 +146,7 @@
             </div>
             <div class="preview-fallback" id="preview-fallback" hidden>
               <p class="empty-title">Preview not available</p>
-              <p class="empty-body">Your browser can't display this image (common for TIFF), but its metadata was still read from the file.</p>
+              <p class="empty-body" id="preview-problem"></p>
             </div>
             <div class="preview-badges" id="preview-badges"></div>
           </article>

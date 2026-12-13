@@ -266,7 +266,7 @@
     const extraChildren = [kvList(model.additional)];
     if (model.analysis) {
       extraChildren.push(
-        h('div', { class: 'subsection' }, h('h4', { class: 'subsection-title', text: 'Pixel analysis' }), h('p', { class: 'subsection-note', text: `Computed with the Canvas API from ${pixels.wholeImage ? 'every pixel' : `a ${pixels.sampleSize} sample`}${result.animation ? ' of the first frame' : ''}.` })),
+        h('div', { class: 'subsection' }, h('h4', { class: 'subsection-title', text: 'Pixel analysis' }), h('p', { class: 'subsection-note', text: pixels ? `Computed with the Canvas API from ${pixels.wholeImage ? 'every pixel' : `a ${pixels.sampleSize} sample`}${result.animation ? ' of the first frame' : ''}.` : 'Checking the pixels…' })),
         kvList(model.analysis),
       );
     }
@@ -352,7 +352,16 @@
       );
     }
 
-    els.cards.replaceChildren(...cards);
+    // Cards whose text is unchanged stay as they are, so focus and open sections survive an update.
+    const old = [...els.cards.children];
+    const sameCards = old.length === cards.length && old.every((c, i) => c.id === cards[i].id);
+    if (!sameCards) {
+      els.cards.replaceChildren(...cards);
+      return;
+    }
+    old.forEach((c, i) => {
+      if (c.textContent !== cards[i].textContent) c.replaceWith(cards[i]);
+    });
   }
 
   function renderPreviewBadges(result, model, file) {

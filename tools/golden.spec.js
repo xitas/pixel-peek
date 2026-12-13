@@ -22,6 +22,8 @@ async function open(page, name) {
   const error = page.locator('#upload-error');
   await expect(page.locator('#results:not([hidden]), #upload-error:not([hidden])')).toBeVisible();
   await expect(page.locator('#loading')).toBeHidden();
+  // Wait for the preview and pixel checks, which follow the first result.
+  await expect(page.locator('#results[aria-busy="true"]')).toHaveCount(0);
   return (await error.isVisible()) ? 'error' : 'results';
 }
 

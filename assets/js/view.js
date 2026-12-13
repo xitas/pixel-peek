@@ -105,6 +105,12 @@
     text: 'Reading embedded text…',
   };
 
+  /** Why the preview can't be shown. */
+  function previewProblem(result) {
+    if (result.kind === 'tiff') return "Most browsers can't display TIFF images. The metadata was still read from the file.";
+    return "Your browser couldn't display this image: its image data may be damaged, or use a feature the browser doesn't support. The metadata was still read from the file.";
+  }
+
   /* ------------------------------------------------------------------ *
    * File validation
    * ------------------------------------------------------------------ */
@@ -175,7 +181,15 @@
       ...result.encoding.map(([label, value]) => ({ key: label, label, value })),
     ].filter(Boolean);
 
-    const analysis = pixels
+    // undefined: still being checked; null: not possible (the image can't be decoded).
+    const checking = { value: null, empty: 'Checking…', mono: false };
+    const analysis = pixels === undefined
+      ? [
+          { key: 'transparentPixels', label: 'Transparent pixels', ...checking },
+          { key: 'averageColor', label: 'Average color', ...checking },
+          { key: 'grayscale', label: 'Grayscale content', ...checking },
+        ]
+      : pixels
       ? [
           { key: 'transparentPixels', label: 'Transparent pixels', value: describeTransparency(result, pixels), mono: false },
           { key: 'averageColor', label: 'Average color', value: pixels.average, swatch: pixels.average },
@@ -362,7 +376,7 @@
   }
 
   const api = {
-    MAX_FILE_SIZE, LARGE_FILE_SIZE, STEP_TEXT, ACCEPTED_EXTENSIONS, ACCEPTED_MIME, formatBytes, gcd, COMMON_RATIOS,
+    MAX_FILE_SIZE, LARGE_FILE_SIZE, STEP_TEXT, previewProblem, ACCEPTED_EXTENSIONS, ACCEPTED_MIME, formatBytes, gcd, COMMON_RATIOS,
     aspectRatio, formatPixels, formatDuration, formatDate, extensionOf, isOrientationRotated, hasValue, validateFile,
     buildModel, rowsToObject, buildExport, hasExif, cameraName, plural, summaryModel,
     exportFileName,

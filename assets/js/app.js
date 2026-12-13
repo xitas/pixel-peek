@@ -12,7 +12,7 @@
   const MD = window.PixelPeekMetadata;
   const Pixels = window.PixelPeekPixels;
   const {
-    STEP_TEXT, validateFile, buildModel, buildExport, hasExif, plural, exportFileName
+    STEP_TEXT, previewProblem, validateFile, buildModel, buildExport, hasExif, plural, exportFileName
   } = window.PixelPeekView;
   const {
     h, toast, announce, copyText, flashCopied, renderSummary, renderCards, renderPreviewBadges, renderWarnings
@@ -51,6 +51,7 @@
     previewFrame: $('#preview-frame'),
     previewImg: $('#preview-img'),
     previewFallback: $('#preview-fallback'),
+    previewProblem: $('#preview-problem'),
     summaryBody: $('#summary-body'),
     warnings: $('#warnings'),
     cards: $('#cards'),
@@ -154,22 +155,17 @@
   /* ------------------------------------------------------------------ *
    * Preview & pixel analysis
    * ------------------------------------------------------------------ */
-  function loadPreview(url) {
-    return new Promise((resolve) => {
-      const img = els.previewImg;
-      let done = false;
-      const finish = (ok) => {
-        if (done) return;
-        done = true;
-        clearTimeout(timer);
-        img.onload = img.onerror = null;
-        resolve({ ok, width: ok ? img.naturalWidth : null, height: ok ? img.naturalHeight : null });
-      };
-      const timer = setTimeout(() => finish(false), PREVIEW_TIMEOUT);
-      img.onload = () => finish(img.naturalWidth > 0);
-      img.onerror = () => finish(false);
-      img.src = url;
+  /** Show the image, decoded by the browser off the page's thread; ok is false if it can't be shown. */
+  async function loadPreview(url) {
+    const img = els.previewImg;
+    img.src = url;
+    let timer = null;
+    const timeout = new Promise((resolve) => {
+      timer = setTimeout(() => resolve(false), PREVIEW_TIMEOUT);
     });
+    const ok = await Promise.race([img.decode().then(() => img.naturalWidth > 0, () => false), timeout]);
+    clearTimeout(timer);
+    return { ok, width: ok ? img.naturalWidth : null, height: ok ? img.naturalHeight : null };
   }
 
   /** The pixel checks on the page's own thread, from the decoded preview. */
@@ -246,13 +242,6 @@
     return MD.analyze(buffer, { onStep, pause: slicer(token) });
   }
 
-  /** The pixel checks: in the worker if it can decode images, else from the preview. */
-  async function checkPixels(file, preview) {
-    const inWorker = await analyzer.pixels(file);
-    if (inWorker) return inWorker.pixels;
-    return preview.ok ? analyzePixels(els.previewImg) : null;
-  }
-
   async function handleFile(file, { pasted = false } = {}) {
     clearError();
     const problem = validateFile(file);
@@ -277,36 +266,15 @@
     }
     if (token !== state.token) return;
 
+    // The metadata shows at once; the preview and the pixel checks follow.
     releasePreview();
     state.objectUrl = URL.createObjectURL(file);
     els.previewFrame.hidden = false;
     els.previewFallback.hidden = true;
-    const preview = await loadPreview(state.objectUrl);
-    if (token !== state.token) return;
-
-    let pixels;
-    try {
-      pixels = await checkPixels(file, preview);
-    } catch (err) {
-      return; // a newer file replaced this one
-    }
-    if (token !== state.token) return;
-    if (!preview.ok) {
-      els.previewFrame.hidden = true;
-      els.previewFallback.hidden = false;
-    }
     els.previewImg.alt = `Preview of ${file.name}`;
-
-    const model = buildModel(file, result, preview, pixels, { pasted });
+    els.results.setAttribute('aria-busy', 'true');
     state.file = file;
-    state.exportData = buildExport(file, result, model, pixels);
-
-    els.resultsTitle.textContent = file.name;
-    els.resultsMeta.textContent = `${result.format} image · processed locally`;
-    renderPreviewBadges(result, model, file);
-    renderSummary(file, result, model);
-    renderWarnings(result, file);
-    renderCards(file, result, model, pixels);
+    showResults(file, result, { ok: false }, undefined, pasted);
 
     els.uploadSection.hidden = true;
     els.intro.hidden = true;
@@ -316,6 +284,37 @@
     els.resultsTitle.focus({ preventScroll: true });
     window.scrollTo({ top: 0, behavior: scrollBehavior() });
     announce(`Metadata loaded for ${file.name}. ${hasExif(result) ? `${plural(result.exif.tagCount, 'EXIF tag')} found.` : 'No EXIF metadata found.'}`);
+
+    // Both run off the page's thread: the browser decodes the preview, the worker checks pixels.
+    const previewing = loadPreview(state.objectUrl);
+    let workerPixels;
+    try {
+      workerPixels = await analyzer.pixels(file);
+    } catch (err) {
+      return; // a newer file replaced this one
+    }
+    const preview = await previewing;
+    if (token !== state.token) return;
+    if (!preview.ok) {
+      els.previewFrame.hidden = true;
+      els.previewFallback.hidden = false;
+      els.previewProblem.textContent = previewProblem(result);
+    }
+    const pixels = workerPixels ? workerPixels.pixels : preview.ok ? analyzePixels(els.previewImg) : null;
+    showResults(file, result, preview, pixels, pasted);
+    els.results.setAttribute('aria-busy', 'false');
+  }
+
+  /** Render the results; `pixels` is undefined while they are still being checked. */
+  function showResults(file, result, preview, pixels, pasted) {
+    const model = buildModel(file, result, preview, pixels, { pasted });
+    state.exportData = buildExport(file, result, model, pixels);
+    els.resultsTitle.textContent = file.name;
+    els.resultsMeta.textContent = `${result.format} image · processed locally`;
+    renderPreviewBadges(result, model, file);
+    renderSummary(file, result, model);
+    renderWarnings(result, file);
+    renderCards(file, result, model, pixels);
   }
 
   function reset(message = 'Image removed. You can upload another image.') {
@@ -327,6 +326,7 @@
     els.summaryBody.replaceChildren();
     els.warnings.replaceChildren();
     els.results.hidden = true;
+    els.results.setAttribute('aria-busy', 'false');
     els.uploadSection.hidden = false;
     els.intro.hidden = false;
     clearError();

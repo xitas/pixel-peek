@@ -31,6 +31,7 @@ test('inspects an uploaded image, previews it and exports JSON', async ({ page }
 
   // Preview decoded and sampled with the canvas.
   await expect(page.locator('#preview-img')).toHaveJSProperty('naturalWidth', 12);
+  await expect(page.locator('#results')).toHaveAttribute('aria-busy', 'false');
   await expect(page.locator('#card-encoding')).toContainText('Pixel analysis');
 
   for (const id of ['#card-basic', '#card-exif', '#card-camera', '#card-gps', '#card-xmp', '#card-text']) {
