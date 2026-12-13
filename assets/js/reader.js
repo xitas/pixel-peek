@@ -25,6 +25,7 @@
   const Webp = global.PixelPeekWebp || require('./formats/webp.js');
 
   const HEAD_SIZE = 4096; // enough to name an unsupported format
+  const PAUSE_EVERY = 1024; // chunks between offers to pause (see the pause option)
   const FIRST_READ = 256 * 1024;
   // Separate reads have a cost of their own, so data less than this far ahead is
   // read straight through instead of skipped. Each read is at most this big.
@@ -88,14 +89,14 @@
     };
   }
 
-  /** A byte buffer that grows as it is written. */
-  function createWriter(capacity = 64 * 1024) {
+  /** A byte buffer that grows as it is written, never beyond `limit` (a rebuilt file is no larger than the original). */
+  function createWriter(capacity = 64 * 1024, limit = Infinity) {
     let buf = new Uint8Array(capacity);
     let view = new DataView(buf.buffer);
     let length = 0;
     const room = (n) => {
       if (length + n <= buf.length) return;
-      const next = new Uint8Array(Math.max(buf.length * 2, length + n));
+      const next = new Uint8Array(Math.max(Math.min(buf.length * 2, limit), length + n));
       next.set(buf.subarray(0, length));
       buf = next;
       view = new DataView(buf.buffer);
@@ -123,7 +124,9 @@
         view.setUint32(at, value, littleEndian);
       },
       finish() {
-        return buf.slice(0, length).buffer;
+        if (length === buf.length) return buf.buffer;
+        // transfer() can shrink in place; copying tens of megabytes would hold up the page.
+        return typeof buf.buffer.transfer === 'function' ? buf.buffer.transfer(length) : buf.slice(0, length).buffer;
       },
     };
   }
@@ -188,11 +191,13 @@
    * PNG: copy each chunk header; keep the data of the chunks parsePng reads,
    * and write the others with length 0. Stops after IEND like the parser.
    */
-  async function readPng(src) {
-    const out = createWriter();
+  async function readPng(src, pause) {
+    const out = createWriter(64 * 1024, src.size + 16);
+    let steps = 0;
     await copyRange(src, out, 0, 8);
     let off = 8;
     for (;;) {
+      if (pause && ++steps % PAUSE_EVERY === 0) await pause();
       if (off + 12 > src.size) {
         // Too short for a chunk: the parser stops here too.
         await copyRange(src, out, off, src.size);
@@ -232,12 +237,14 @@
    * rewritten so that it is short of the new file exactly when it was short
    * of the real one, which the parser reports as truncation.
    */
-  async function readWebp(src) {
-    const out = createWriter();
+  async function readWebp(src, pause) {
+    const out = createWriter(64 * 1024, src.size + 16);
+    let steps = 0;
     await copyRange(src, out, 0, 12);
     const riff = new DataView((await at(src, 4, 4)).slice().buffer).getUint32(0, true);
     let off = 12;
     for (;;) {
+      if (pause && ++steps % PAUSE_EVERY === 0) await pause();
       if (off + 8 > src.size) {
         await copyRange(src, out, off, src.size);
         break;
@@ -280,6 +287,9 @@
 
   /**
    * Read what analyze() needs from a Blob or File.
+   * Options: onProgress(bytesRead, size); isCancelled(), checked before each
+   * read; pause(), awaited every so often while millions of chunks are walked,
+   * so the page can respond (as in analyze).
    * @returns {Promise<{ buffer: ArrayBuffer, bytesRead: number, method: string }>}
    */
   async function readForAnalysis(blob, options = {}) {
@@ -289,8 +299,8 @@
     let buffer;
     let method = 'part';
     if (kind === 'jpeg') buffer = await readJpeg(src);
-    else if (kind === 'png') buffer = await readPng(src);
-    else if (kind === 'webp') buffer = await readWebp(src);
+    else if (kind === 'png') buffer = await readPng(src, options.pause);
+    else if (kind === 'webp') buffer = await readWebp(src, options.pause);
     else if (!kind) {
       buffer = head.slice(0, HEAD_SIZE).buffer;
       method = 'head';

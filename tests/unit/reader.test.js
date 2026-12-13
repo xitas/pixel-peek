@@ -103,6 +103,17 @@ describe('reader: reads less', () => {
 });
 
 describe('reader: progress and cancelling', () => {
+  it('offers to pause while walking many chunks, without changing the result', async () => {
+    const many = I.png({ before: new Array(3000).fill(I.pngChunk('aaAa')) });
+    const webp = W.riff([W.vp8(2, 2), ...new Array(3000).fill(W.chunk('ZZZZ', ''))]);
+    for (const file of [many, webp]) {
+      let pauses = 0;
+      const read = await R.readForAnalysis(new Blob([file]), { pause: () => { pauses++; return new Promise((r) => setImmediate(r)); } });
+      assert.ok(pauses >= 2);
+      assert.deepEqual(new Uint8Array(read.buffer), new Uint8Array((await R.readForAnalysis(new Blob([file]))).buffer));
+    }
+  });
+
   it('reports progress and can be cancelled between reads', async () => {
     const file = new Blob([I.tiff({ ifd0: [], imageData: new Uint8Array(3 * MB) })]);
     const seen = [];
