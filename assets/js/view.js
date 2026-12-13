@@ -91,10 +91,6 @@
     return m ? m[1].toLowerCase() : '';
   }
 
-  function toHex(r, g, b) {
-    return '#' + [r, g, b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
-  }
-
   const isOrientationRotated = (o) => o >= 5 && o <= 8;
 
   const hasValue = (v) => v !== null && v !== undefined && v !== '';
@@ -357,7 +353,7 @@
 
   const api = {
     MAX_FILE_SIZE, LARGE_FILE_SIZE, ACCEPTED_EXTENSIONS, ACCEPTED_MIME, formatBytes, gcd, COMMON_RATIOS,
-    aspectRatio, formatPixels, formatDuration, formatDate, extensionOf, toHex, isOrientationRotated, hasValue, validateFile,
+    aspectRatio, formatPixels, formatDuration, formatDate, extensionOf, isOrientationRotated, hasValue, validateFile,
     buildModel, rowsToObject, buildExport, hasExif, cameraName, plural, summaryModel,
     exportFileName,
   };

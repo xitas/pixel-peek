@@ -20,7 +20,6 @@ describe('view.js: formatting', () => {
     assert.equal(V.formatDate(0), null);
     assert.equal(V.extensionOf('a.b.JPG'), 'jpg');
     assert.equal(V.extensionOf('noext'), '');
-    assert.equal(V.toHex(255, 128.4, 0), '#ff8000');
   });
 
   it('describes aspect ratios', () => {

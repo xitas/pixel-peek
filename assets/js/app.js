@@ -10,15 +10,15 @@
   'use strict';
 
   const MD = window.PixelPeekMetadata;
+  const Pixels = window.PixelPeekPixels;
   const {
-    toHex, validateFile, buildModel, buildExport, hasExif, plural, exportFileName
+    validateFile, buildModel, buildExport, hasExif, plural, exportFileName
   } = window.PixelPeekView;
   const {
     h, toast, announce, copyText, flashCopied, renderSummary, renderCards, renderPreviewBadges, renderWarnings
   } = window.PixelPeekRender;
 
   const PREVIEW_TIMEOUT = 15000;
-  const ANALYSIS_MAX_SIDE = 256;
 
   /* ------------------------------------------------------------------ *
    * DOM helpers
@@ -120,44 +120,22 @@
     });
   }
 
+  /** The pixel checks on the page's own thread, from the decoded preview. */
   function analyzePixels(img) {
     try {
       const w = img.naturalWidth;
       const hgt = img.naturalHeight;
       if (!w || !hgt) return null;
-      const scale = Math.min(1, ANALYSIS_MAX_SIDE / Math.max(w, hgt));
-      const cw = Math.max(1, Math.round(w * scale));
-      const ch = Math.max(1, Math.round(hgt * scale));
+      const size = Pixels.sampleSize(w, hgt);
       const canvas = document.createElement('canvas');
-      canvas.width = cw;
-      canvas.height = ch;
+      canvas.width = size.width;
+      canvas.height = size.height;
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       if (!ctx) return null;
-      ctx.drawImage(img, 0, 0, cw, ch);
-      const data = ctx.getImageData(0, 0, cw, ch).data;
-      let r = 0, g = 0, b = 0, a = 0;
-      let transparent = false;
-      let grayscale = true;
-      for (let i = 0; i < data.length; i += 4) {
-        const alpha = data[i + 3];
-        if (alpha < 255) transparent = true;
-        if (alpha > 0) {
-          const wgt = alpha / 255;
-          r += data[i] * wgt;
-          g += data[i + 1] * wgt;
-          b += data[i + 2] * wgt;
-          a += wgt;
-          if (grayscale && (Math.abs(data[i] - data[i + 1]) > 3 || Math.abs(data[i + 1] - data[i + 2]) > 3)) grayscale = false;
-        }
-      }
+      ctx.drawImage(img, 0, 0, size.width, size.height);
+      const data = ctx.getImageData(0, 0, size.width, size.height).data;
       canvas.width = canvas.height = 0; // release memory
-      return {
-        sampleSize: `${cw} × ${ch} px`,
-        wholeImage: cw === w && ch === hgt,
-        transparent,
-        grayscale,
-        average: a > 0 ? toHex(r / a, g / a, b / a) : null,
-      };
+      return Pixels.summarize(data, size.width, size.height, size.wholeImage);
     } catch (err) {
       return null;
     }
