@@ -18,16 +18,6 @@ const open = async (page, name, data) => {
   await expect(page.locator('#results')).toBeVisible();
 };
 
-// Fixed in Step 3.
-test.fail('P2: reading a file can be cancelled', async ({ page }) => {
-  await page.evaluate(() => {
-    /** @type {any} */ (window).PixelPeekMetadata.analyze = () => new Promise(() => {});
-  });
-  await page.setInputFiles('#file-input', payload('slow.png', samplePng()));
-  await expect(page.locator('#loading')).toBeVisible();
-  await expect(page.getByRole('button', { name: /cancel/i })).toBeVisible({ timeout: 500 });
-});
-
 // Fixed in Step 4.
 test.fail('P3: the GPS notice comes with a way to remove the location', async ({ page }) => {
   await open(page, 'gps.png', samplePng());

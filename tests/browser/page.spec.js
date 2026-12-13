@@ -106,3 +106,42 @@ test('says when pixels were only sampled', async ({ page }) => {
   // Chromium's scaling happens to keep a trace of the pixel; Firefox's doesn't.
   await expect(pixelRow(page, 'Transparent pixels')).toHaveText(/^(None found in a sample|Yes – some pixels are not fully opaque)$/);
 });
+
+/** Make reading never finish, so the progress panel stays up. */
+const stall = (page) => page.evaluate(() => {
+  /** @type {any} */ (window).PixelPeekReader.readForAnalysis = () => new Promise(() => {});
+});
+
+test('P2: shows progress for slow files, and Cancel goes back to where the user was', async ({ page }) => {
+  // On the results of an earlier file, by keyboard: Escape cancels.
+  await open(page, 'first.png', samplePng());
+  await stall(page);
+  await page.locator('#replace-btn').focus();
+  await page.setInputFiles('#file-input', payload('slow.png', samplePng()));
+  await expect(page.locator('#loading')).toBeVisible();
+  await expect(page.locator('#loading-step')).toHaveText('Reading the file…');
+  await expect(page.locator('#cancel-btn')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#loading')).toBeHidden();
+  await expect(page.locator('#results-title')).toHaveText('first.png');
+  await expect(page.locator('#replace-btn')).toBeFocused();
+  await expect(page.locator('#live-region')).toHaveText('Reading cancelled.');
+
+  // On the upload page, by mouse.
+  await page.click('.brand');
+  await page.setInputFiles('#file-input', payload('slow.png', samplePng()));
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.locator('#loading')).toBeHidden();
+  await expect(page.locator('#dropzone')).toBeVisible();
+  await expect(page.locator('body')).toHaveAttribute('aria-busy', 'false');
+});
+
+test('shows no progress panel for a file that reads quickly', async ({ page }) => {
+  await page.evaluate(() => {
+    const w = /** @type {any} */ (window);
+    w.panelShown = false;
+    new MutationObserver(() => { w.panelShown ||= !document.querySelector('#loading').hidden; }).observe(document.querySelector('#loading'), { attributes: true });
+  });
+  await open(page, 'quick.png', samplePng());
+  expect(await page.evaluate(() => /** @type {any} */ (window).panelShown)).toBe(false);
+});

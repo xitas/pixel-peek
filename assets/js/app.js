@@ -12,7 +12,7 @@
   const MD = window.PixelPeekMetadata;
   const Pixels = window.PixelPeekPixels;
   const {
-    validateFile, buildModel, buildExport, hasExif, plural, exportFileName
+    STEP_TEXT, validateFile, buildModel, buildExport, hasExif, plural, exportFileName
   } = window.PixelPeekView;
   const {
     h, toast, announce, copyText, flashCopied, renderSummary, renderCards, renderPreviewBadges, renderWarnings
@@ -21,6 +21,8 @@
   const PREVIEW_TIMEOUT = 15000;
   // How long the page's own thread may parse before it lets the page respond.
   const SLICE_MS = 8;
+  // Reading faster than this shows no progress panel at all.
+  const PROGRESS_DELAY = 300;
 
   // Parsing and pixel checks run in a worker (see worker.js); start it early.
   const analyzer = window.PixelPeekWorker.createAnalyzer();
@@ -56,6 +58,9 @@
     downloadJsonBtn: $('#download-json-btn'),
     loading: $('#loading'),
     loadingText: $('#loading-text'),
+    loadingStep: $('#loading-step'),
+    loadingProgress: $('#loading-progress'),
+    cancelBtn: $('#cancel-btn'),
     dragOverlay: $('#drag-overlay'),
   };
 
@@ -64,6 +69,8 @@
     file: null,
     objectUrl: null,
     parsedIn: null,
+    progressTimer: null,
+    returnFocus: null,
     exportData: null,
     busy: false,
   };
@@ -71,11 +78,49 @@
   /* ------------------------------------------------------------------ *
    * Feedback: loading and errors
    * ------------------------------------------------------------------ */
-  function setLoading(on, text) {
-    state.busy = on;
-    els.loading.hidden = !on;
-    document.body.setAttribute('aria-busy', on ? 'true' : 'false');
-    if (text) els.loadingText.textContent = text;
+  function startProgress(file) {
+    state.busy = true;
+    document.body.setAttribute('aria-busy', 'true');
+    els.loadingText.textContent = `Reading ${file.name}`;
+    showStep('read');
+    clearTimeout(state.progressTimer);
+    state.progressTimer = setTimeout(() => {
+      // Remember where the user was, to go back there on Cancel.
+      state.returnFocus = document.activeElement;
+      els.loading.hidden = false;
+      els.cancelBtn.focus({ preventScroll: true });
+    }, PROGRESS_DELAY);
+  }
+
+  function showStep(step) {
+    els.loadingStep.textContent = STEP_TEXT[step] || els.loadingStep.textContent;
+    if (step !== 'read') els.loadingProgress.removeAttribute('value'); // parsing has no measurable share
+  }
+
+  function showBytes(done, total) {
+    els.loadingProgress.value = Math.round((done / total) * 100);
+  }
+
+  function stopProgress() {
+    clearTimeout(state.progressTimer);
+    state.busy = false;
+    document.body.setAttribute('aria-busy', 'false');
+    const hadFocus = !els.loading.hidden && els.loading.contains(document.activeElement);
+    els.loading.hidden = true;
+    els.loadingProgress.value = 0;
+    return hadFocus;
+  }
+
+  /** Stop reading the current file and go back to where the user was. */
+  function cancel() {
+    if (!state.busy) return;
+    state.token++;
+    analyzer.cancel();
+    const hadFocus = stopProgress();
+    const back = state.returnFocus;
+    const usable = back && back.isConnected && back !== document.body && back.getClientRects().length;
+    if (hadFocus) (usable ? back : els.results.hidden ? els.browseBtn : els.resultsTitle).focus({ preventScroll: true });
+    announce('Reading cancelled.');
   }
 
   const scrollBehavior = () => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
@@ -180,7 +225,11 @@
 
   async function parse(file, token, onStep) {
     // Only the parts of the file the parsers need (see reader.js).
-    const read = () => window.PixelPeekReader.readForAnalysis(file, { isCancelled: () => token !== state.token });
+    const read = () =>
+      window.PixelPeekReader.readForAnalysis(file, {
+        isCancelled: () => token !== state.token,
+        onProgress: (done, total) => token === state.token && showBytes(done, total),
+      });
     let { buffer } = await read();
     if (token !== state.token) return null;
     try {
@@ -213,16 +262,15 @@
     }
 
     const token = ++state.token;
-    setLoading(true, `Reading metadata from ${file.name}…`);
-    // Let the loading indicator paint before heavy work starts.
-    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+    startProgress(file);
+    const onStep = (step) => token === state.token && showStep(step);
 
     let result;
     try {
-      result = await parse(file, token, null);
+      result = await parse(file, token, onStep);
     } catch (err) {
       if (token !== state.token) return;
-      setLoading(false);
+      stopProgress();
       const message = err.name === 'UnsupportedFormatError' ? err.message : `Couldn't read "${file.name}": ${err && err.message ? err.message : 'unknown error'}.`;
       showError(message);
       return;
@@ -264,7 +312,7 @@
     els.intro.hidden = true;
     els.results.hidden = false;
     els.results.dataset.parsedIn = state.parsedIn;
-    setLoading(false);
+    stopProgress();
     els.resultsTitle.focus({ preventScroll: true });
     window.scrollTo({ top: 0, behavior: scrollBehavior() });
     announce(`Metadata loaded for ${file.name}. ${hasExif(result) ? `${plural(result.exif.tagCount, 'EXIF tag')} found.` : 'No EXIF metadata found.'}`);
@@ -282,7 +330,10 @@
     els.uploadSection.hidden = false;
     els.intro.hidden = false;
     clearError();
-    setLoading(false);
+    if (state.busy) {
+      analyzer.cancel();
+      stopProgress();
+    }
     els.browseBtn.focus();
     announce(message);
   }
@@ -316,6 +367,13 @@
     els.replaceBtn.addEventListener('click', openPicker);
     els.removeBtn.addEventListener('click', () => reset());
     els.errorDismiss.addEventListener('click', clearError);
+    els.cancelBtn.addEventListener('click', cancel);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && state.busy) {
+        e.preventDefault();
+        cancel();
+      }
+    });
     els.brand.addEventListener('click', (e) => {
       if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; // a new tab or window
       e.preventDefault();

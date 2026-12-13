@@ -201,11 +201,17 @@
     </div>
   </div>
 
+  <!-- Shown when reading takes longer than about 300 ms -->
   <div id="loading" class="loading" hidden>
-    <div class="loading-panel" role="status">
+    <section class="loading-panel" aria-labelledby="loading-text">
       <span class="spinner" aria-hidden="true"></span>
-      <p id="loading-text">Reading metadata…</p>
-    </div>
+      <div class="loading-body">
+        <p id="loading-text">Reading metadata…</p>
+        <p id="loading-step" class="loading-step" role="status">Reading the file…</p>
+        <progress id="loading-progress" max="100" aria-label="Progress"></progress>
+      </div>
+      <button type="button" id="cancel-btn" class="btn">Cancel</button>
+    </section>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

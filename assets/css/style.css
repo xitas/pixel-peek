@@ -743,7 +743,8 @@ main.container { flex: 1; padding-top: 40px; padding-bottom: 56px; }
 .loading-panel {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
+  width: 460px;
   max-width: calc(100vw - 32px);
   padding: 14px 20px;
   border: 1px solid var(--border);
@@ -753,6 +754,22 @@ main.container { flex: 1; padding-top: 40px; padding-bottom: 56px; }
   font-weight: 500;
 }
 .loading-panel p { overflow-wrap: anywhere; }
+.loading-body { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.loading-step { color: var(--text-2); font-size: 13.5px; font-weight: 400; }
+.loading-body progress {
+  width: 100%;
+  height: 6px;
+  margin-top: 4px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-3);
+  color: var(--text);
+  appearance: none;
+}
+.loading-body progress::-webkit-progress-bar { background: var(--surface-3); border-radius: 999px; }
+.loading-body progress::-webkit-progress-value { background: var(--text); border-radius: 999px; }
+.loading-body progress::-moz-progress-bar { background: var(--text); border-radius: 999px; }
+.loading-body progress:indeterminate::-moz-progress-bar { background: transparent; }
 .spinner {
   flex: none;
   width: 20px; height: 20px;
@@ -820,6 +837,8 @@ main.container { flex: 1; padding-top: 40px; padding-bottom: 56px; }
   .kv-row > .copy-btn,
   .kv-row > .copy-spacer { grid-column: 2; grid-row: 1 / span 2; opacity: 1; }
   .export-actions { grid-template-columns: 1fr; }
+  .loading-panel { flex-wrap: wrap; }
+  .loading-panel .btn { width: 100%; }
   .card-header { padding: 12px 16px; }
   .raw-group { padding: 4px 12px 14px; }
 }

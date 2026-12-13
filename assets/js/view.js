@@ -95,6 +95,16 @@
 
   const hasValue = (v) => v !== null && v !== undefined && v !== '';
 
+  /** What the progress panel says for each step of reading a file. */
+  const STEP_TEXT = {
+    read: 'Reading the file…',
+    structure: 'Reading the file structure…',
+    exif: 'Reading EXIF…',
+    icc: 'Reading the color profile…',
+    xmp: 'Reading XMP…',
+    text: 'Reading embedded text…',
+  };
+
   /* ------------------------------------------------------------------ *
    * File validation
    * ------------------------------------------------------------------ */
@@ -352,7 +362,7 @@
   }
 
   const api = {
-    MAX_FILE_SIZE, LARGE_FILE_SIZE, ACCEPTED_EXTENSIONS, ACCEPTED_MIME, formatBytes, gcd, COMMON_RATIOS,
+    MAX_FILE_SIZE, LARGE_FILE_SIZE, STEP_TEXT, ACCEPTED_EXTENSIONS, ACCEPTED_MIME, formatBytes, gcd, COMMON_RATIOS,
     aspectRatio, formatPixels, formatDuration, formatDate, extensionOf, isOrientationRotated, hasValue, validateFile,
     buildModel, rowsToObject, buildExport, hasExif, cameraName, plural, summaryModel,
     exportFileName,
