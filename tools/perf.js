@@ -1,7 +1,8 @@
 'use strict';
 /*
  * Measures how the page handles large files: time from choosing the file to
- * the first result, and the longest pause of the main thread meanwhile.
+ * the first result, and the longest pause of the page meanwhile: the longest
+ * gap between frames, and in Chromium also the longest task.
  *   node tools/perf.js [app folder] [label]
  * Files are generated into scratch/perf/ (gitignored). Not part of any suite.
  */
@@ -72,12 +73,15 @@ async function measure(browserType, file) {
   await page.evaluate(() => {
     const w = /** @type {any} */ (window);
     w.perf = { start: 0, first: 0, gap: 0, longTask: 0 };
+    // Responsiveness: the longest gap between drawn frames, and (Chromium) the longest task.
     let last = performance.now();
-    setInterval(() => {
+    const frame = () => {
       const now = performance.now();
       if (w.perf.start && !w.perf.done) w.perf.gap = Math.max(w.perf.gap, now - last);
       last = now;
-    }, 4);
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
     try {
       new PerformanceObserver((list) => {
         for (const e of list.getEntries()) if (w.perf.start && !w.perf.done) w.perf.longTask = Math.max(w.perf.longTask, e.duration);
@@ -104,7 +108,7 @@ async function measure(browserType, file) {
   const r = await page.evaluate(() => {
     const p = /** @type {any} */ (window).perf;
     p.done = true;
-    return { firstMs: Math.round(p.first - p.start), gapMs: Math.round(p.gap), longTaskMs: Math.round(p.longTask) };
+    return { firstMs: Math.round(p.first - p.start), frameGapMs: Math.round(p.gap), longTaskMs: Math.round(p.longTask) };
   });
   await browser.close();
   return r;
