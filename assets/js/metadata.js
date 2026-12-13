@@ -34,6 +34,14 @@
     }
   }
 
+  /** Thrown by a pause (see analyze) to stop the work; it is never turned into a warning. */
+  class AnalysisCancelled extends Error {
+    constructor() {
+      super('Reading was cancelled.');
+      this.name = 'AnalysisCancelled';
+    }
+  }
+
   /* ================================================================== *
    * Format detection
    * ================================================================== */
@@ -69,6 +77,19 @@
    * Public entry point
    * ================================================================== */
 
+  /** A step reporter that tells each step only once. */
+  function reportOnce(onStep) {
+    const told = new Set();
+    return (name) => {
+      if (!onStep || told.has(name)) return;
+      told.add(name);
+      onStep(name);
+    };
+  }
+
+  // How often long loops offer to pause (see the `pause` option of analyze).
+  const PAUSE_EVERY = 1024;
+
   const FORMATS = {
     jpeg: { name: 'JPEG', mime: 'image/jpeg', parse: parseJpeg },
     png: { name: 'PNG', mime: 'image/png', parse: parsePng },
@@ -80,9 +101,14 @@
   /**
    * Analyze an image file's bytes.
    * @param {ArrayBuffer} buffer
+   * @param {object} [options]
+   * @param {(step: string) => void} [options.onStep] told each step once, as it starts:
+   *   "structure", then any of "exif", "icc", "xmp" and "text"
+   * @param {() => (Promise|undefined)} [options.pause] awaited every so often in long
+   *   loops, so work on the page's own thread can let the page respond
    * @returns {Promise<object>} structured metadata result
    */
-  async function analyze(buffer) {
+  async function analyze(buffer, { onStep = null, pause = null } = {}) {
     const bytes = new Uint8Array(buffer);
     const kind = detectFormat(bytes);
     if (!kind) {
@@ -117,17 +143,22 @@
       warnings: [],
       tiff: null,
       xmpString: null,
+      step: reportOnce(onStep),
+      pause,
     };
+    out.step('structure');
 
     try {
       await fmt.parse(buffer, bytes, out);
     } catch (err) {
+      if (err instanceof AnalysisCancelled) throw err;
       out.warnings.push(`Part of the ${fmt.name} structure could not be read (${err.message}).`);
     }
 
     if (out.textSkipped) out.warnings.push(`Only the first ${fmtInt(MAX_TEXT_ENTRIES)} text entries are shown.`);
 
     if (out.tiff) {
+      out.step('exif');
       out.warnings.push(...out.tiff.warnings);
       try {
         out.exif = interpretExif(out.tiff);
@@ -142,6 +173,7 @@
     }
 
     if (out.xmpString) {
+      out.step('xmp');
       try {
         out.xmp = parseXmp(out.xmpString);
       } catch (err) {
@@ -158,6 +190,8 @@
 
     // Internal parse state is not part of the public result.
     delete out.textSkipped;
+    delete out.step;
+    delete out.pause;
     delete out.tiff;
     delete out.xmpString;
     delete out.jfifResolution;
@@ -168,7 +202,9 @@
   const api = {
     analyze,
     detectFormat,
+    PAUSE_EVERY,
     UnsupportedFormatError,
+    AnalysisCancelled,
     SUPPORTED_FORMATS: Object.values(FORMATS).map((f) => f.name),
   };
 

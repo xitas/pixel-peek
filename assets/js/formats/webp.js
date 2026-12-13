@@ -24,6 +24,9 @@
   const BITSTREAM_CHUNKS = new Set(['VP8 ', 'VP8L']);
   const BITSTREAM_HEADER = 16;
 
+  // Matches PixelPeekMetadata.PAUSE_EVERY; metadata.js loads after the formats.
+  const PAUSE_EVERY = 1024;
+
   async function parseWebp(buffer, bytes, out) {
     const view = new DataView(buffer);
     const len = bytes.length;
@@ -49,7 +52,9 @@
       return null;
     };
 
+    let steps = 0;
     while (off + 8 <= len) {
+      if (out.pause && ++steps % PAUSE_EVERY === 0) await out.pause();
       const type = ascii(bytes, off, 4);
       const size = view.getUint32(off + 4, true);
       const d = off + 8;
@@ -72,6 +77,7 @@
       } else if (type === 'ALPH') {
         alphaChunk = true;
       } else if (type === 'ICCP') {
+        out.step('icc');
         out.icc = parseIcc(bytes.slice(d, d + size)) || { description: null };
       } else if (type === 'EXIF') {
         if (!out.tiff) tiffFromBytes(bytes.subarray(d, d + size), out, 'The EXIF chunk');

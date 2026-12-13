@@ -35,7 +35,7 @@ describe('analyze: public API', () => {
 
   it('does not expose internal parse state', async () => {
     const r = await analyze(I.png());
-    for (const key of ['tiff', 'xmpString', 'jfifResolution', 'pngResolution']) assert.ok(!(key in r), key);
+    for (const key of ['tiff', 'xmpString', 'jfifResolution', 'pngResolution', 'step', 'pause', 'textSkipped']) assert.ok(!(key in r), key);
   });
 });
 

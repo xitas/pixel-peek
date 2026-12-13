@@ -71,7 +71,10 @@
     if (getTag(tiff.ifd0, 0x83bb) != null) out.encoding.push(['IPTC-NAA', 'Present (not decoded)']);
 
     const icc = t(0x8773);
-    if (icc instanceof Uint8Array) out.icc = parseIcc(icc) || { description: null };
+    if (icc instanceof Uint8Array) {
+      out.step('icc');
+      out.icc = parseIcc(icc) || { description: null };
+    }
     const xmp = t(0x02bc);
     if (xmp instanceof Uint8Array) out.xmpString = decodeText(xmp);
   }

@@ -68,6 +68,9 @@
   // the rest (image data above all); keep this list in step with the switch below.
   const READ_CHUNKS = new Set(['IHDR', 'PLTE', 'tRNS', 'gAMA', 'sRGB', 'cHRM', 'cICP', 'iCCP', 'pHYs', 'tIME', 'acTL', 'eXIf', 'tEXt', 'zTXt', 'iTXt', 'IEND']);
 
+  // Matches PixelPeekMetadata.PAUSE_EVERY; metadata.js loads after the formats.
+  const PAUSE_EVERY = 1024;
+
   async function parsePng(buffer, bytes, out) {
     const view = new DataView(buffer);
     const len = bytes.length;
@@ -81,7 +84,9 @@
     let sawEnd = false;
     let truncated = false;
 
+    let steps = 0;
     while (off + 12 <= len) {
+      if (out.pause && ++steps % PAUSE_EVERY === 0) await out.pause();
       const cLen = view.getUint32(off);
       const type = ascii(bytes, off + 4, 4);
       const d = off + 8;
@@ -117,6 +122,7 @@
           if (cLen >= 4) out.encoding.push(['Coding-independent code points (cICP)', `Primaries ${bytes[d]}, transfer ${bytes[d + 1]}, matrix ${bytes[d + 2]}`]);
           break;
         case 'iCCP': {
+          out.step('icc');
           const nul = indexOfByte(data, 0, 0, Math.min(80, data.length));
           if (nul > 0) {
             const name = cleanText(latin1.decode(data.subarray(0, nul)));
@@ -151,11 +157,13 @@
           if (!out.tiff) tiffFromBytes(data, out, 'The eXIf chunk');
           break;
         case 'tEXt': {
+          out.step('text');
           const nul = indexOfByte(data, 0, 0, data.length);
           if (nul >= 0) await handlePngText(latin1.decode(data.subarray(0, nul)), decodeText(data.subarray(nul + 1)), out);
           break;
         }
         case 'zTXt': {
+          out.step('text');
           const nul = indexOfByte(data, 0, 0, data.length);
           if (nul >= 0) {
             const key = latin1.decode(data.subarray(0, nul));
@@ -166,6 +174,7 @@
           break;
         }
         case 'iTXt': {
+          out.step('text');
           const nul = indexOfByte(data, 0, 0, data.length);
           if (nul < 0) break;
           const key = latin1.decode(data.subarray(0, nul));

@@ -16,6 +16,9 @@
    * GIF
    * ================================================================== */
 
+  // Matches PixelPeekMetadata.PAUSE_EVERY; metadata.js loads after the formats.
+  const PAUSE_EVERY = 1024;
+
   async function parseGif(buffer, bytes, out) {
     const view = new DataView(buffer);
     const len = bytes.length;
@@ -56,7 +59,9 @@
       return joined.subarray(0, size);
     };
 
+    let steps = 0;
     while (off < len) {
+      if (out.pause && ++steps % PAUSE_EVERY === 0) await out.pause();
       const b = bytes[off];
       if (b === 0x3b) { complete = true; break; }
       if (b === 0x21) {
@@ -83,6 +88,7 @@
             out.xmpString = out.xmpString || (close > 0 ? raw.slice(0, raw.indexOf('>', close) + 1) : raw);
           }
         } else if (label === 0xfe) {
+          out.step('text');
           const text = cleanText(decodeText(joinSubBlocks(p)));
           if (text) addText(out, 'GIF comment', text);
         }

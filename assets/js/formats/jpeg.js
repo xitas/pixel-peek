@@ -61,6 +61,9 @@
     }[key] || `Non-standard (${y.h}×${y.v}, ${cb.h}×${cb.v})`;
   }
 
+  // Matches PixelPeekMetadata.PAUSE_EVERY; metadata.js loads after the formats.
+  const PAUSE_EVERY = 1024;
+
   async function parseJpeg(buffer, bytes, out) {
     const view = new DataView(buffer);
     const len = bytes.length;
@@ -74,7 +77,9 @@
     let hasMpf = false;
     let hasIptc = false;
 
+    let steps = 0;
     while (off + 4 <= len) {
+      if (out.pause && ++steps % PAUSE_EVERY === 0) await out.pause();
       if (bytes[off] !== 0xff) {
         out.warnings.push('Unexpected data in the JPEG marker stream; stopped reading headers early.');
         break;
@@ -111,6 +116,7 @@
         }
       } else if (marker === 0xe2) {
         if (ascii(bytes, d, 12) === 'ICC_PROFILE\0') {
+          out.step('icc');
           icc.push({ seq: bytes[d + 12], data: bytes.subarray(d + 14, d + dLen) });
         } else if (ascii(bytes, d, 4) === 'MPF\0') {
           hasMpf = true;
@@ -120,6 +126,7 @@
       } else if (marker === 0xee && ascii(bytes, d, 5) === 'Adobe' && dLen >= 12) {
         adobeTransform = bytes[d + 11];
       } else if (marker === 0xfe) {
+        out.step('text');
         const comment = cleanText(decodeText(bytes.subarray(d, d + dLen)));
         if (comment) addText(out, 'JPEG comment', comment);
       } else if (marker === 0xdb) {
