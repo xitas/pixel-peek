@@ -84,6 +84,7 @@ test('shows the steps while a large file is parsed', async ({ page }) => {
   await expect(page.locator('#results-title')).toHaveText('large.png', { timeout: 30000 });
   await expect(page.locator('#loading')).toBeHidden();
   expect(await page.evaluate(() => /** @type {any} */ (window).steps)).toContain('Reading the file structure…');
+  await expect(page.locator('#loading-progress')).toBeHidden();
 });
 
 test('Cancel stops a large file, by mouse and by keyboard', async ({ page }) => {

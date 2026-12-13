@@ -95,7 +95,8 @@
 
   function showStep(step) {
     els.loadingStep.textContent = STEP_TEXT[step] || els.loadingStep.textContent;
-    if (step !== 'read') els.loadingProgress.removeAttribute('value'); // parsing has no measurable share
+    // Parsing has no measurable share, so the bar shows only while the file is read.
+    els.loadingProgress.hidden = step !== 'read';
   }
 
   function showBytes(done, total) {

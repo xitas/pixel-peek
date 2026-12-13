@@ -129,6 +129,7 @@ test('P2: shows progress for slow files, and Cancel goes back to where the user 
   await page.setInputFiles('#file-input', payload('slow.png', samplePng()));
   await expect(page.locator('#loading')).toBeVisible();
   await expect(page.locator('#loading-step')).toHaveText('Reading the file…');
+  await expect(page.locator('#loading-progress')).toBeVisible();
   await expect(page.locator('#cancel-btn')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.locator('#loading')).toBeHidden();
