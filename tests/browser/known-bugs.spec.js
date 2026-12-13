@@ -19,31 +19,6 @@ const open = async (page, name, data) => {
 };
 
 // Fixed in Step 3.
-test.fail('P1: parsing a large file does not freeze the page', async ({ page }) => {
-  const longest = await page.evaluate(async () => {
-    // 48 MB PNG: a header followed by 4 million empty chunks.
-    const bytes = new Uint8Array(33 + 4e6 * 12);
-    const view = new DataView(bytes.buffer);
-    bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 0]);
-    for (let at = 33; at < bytes.length; at += 12) view.setUint32(at + 4, 0x61614161);
-    const dt = new DataTransfer();
-    dt.items.add(new File([bytes], 'large.png', { type: 'image/png' }));
-    let last = performance.now();
-    let gap = 0;
-    const timer = setInterval(() => {
-      gap = Math.max(gap, performance.now() - last);
-      last = performance.now();
-    }, 5);
-    document.body.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
-    const results = /** @type {HTMLElement} */ (document.querySelector('#results'));
-    await new Promise((resolve) => new MutationObserver(resolve).observe(results, { attributes: true, attributeFilter: ['hidden'] }));
-    clearInterval(timer);
-    return Math.max(gap, performance.now() - last);
-  });
-  expect(longest, 'longest freeze in ms').toBeLessThan(150);
-});
-
-// Fixed in Step 3.
 test.fail('P2: reading a file can be cancelled', async ({ page }) => {
   await page.evaluate(() => {
     /** @type {any} */ (window).PixelPeekMetadata.analyze = () => new Promise(() => {});

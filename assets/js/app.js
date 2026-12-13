@@ -19,6 +19,12 @@
   } = window.PixelPeekRender;
 
   const PREVIEW_TIMEOUT = 15000;
+  // How long the page's own thread may parse before it lets the page respond.
+  const SLICE_MS = 8;
+
+  // Parsing and pixel checks run in a worker (see worker.js); start it early.
+  const analyzer = window.PixelPeekWorker.createAnalyzer();
+  analyzer.ready();
 
   /* ------------------------------------------------------------------ *
    * DOM helpers
@@ -57,6 +63,7 @@
     token: 0,
     file: null,
     objectUrl: null,
+    parsedIn: null,
     exportData: null,
     busy: false,
   };
@@ -152,6 +159,51 @@
     els.previewImg.removeAttribute('src');
   }
 
+  /* ------------------------------------------------------------------ *
+   * Parsing: in the worker, or on the page's own thread in small slices
+   * ------------------------------------------------------------------ */
+  const yieldToPage = () =>
+    window.scheduler && typeof window.scheduler.yield === 'function' ? window.scheduler.yield() : new Promise((resolve) => setTimeout(resolve, 0));
+
+  /** A pause for analyze() that lets the page respond every SLICE_MS, and stops work for an old file. */
+  function slicer(token) {
+    let since = performance.now();
+    return () => {
+      if (token !== state.token) throw new MD.AnalysisCancelled();
+      if (performance.now() - since < SLICE_MS) return undefined;
+      return yieldToPage().then(() => {
+        if (token !== state.token) throw new MD.AnalysisCancelled();
+        since = performance.now();
+      });
+    };
+  }
+
+  async function parse(file, token, onStep) {
+    // Only the parts of the file the parsers need (see reader.js).
+    const read = () => window.PixelPeekReader.readForAnalysis(file, { isCancelled: () => token !== state.token });
+    let { buffer } = await read();
+    if (token !== state.token) return null;
+    try {
+      const result = await analyzer.analyze(buffer, onStep); // the buffer moves to the worker
+      if (result) {
+        state.parsedIn = 'worker';
+        return result;
+      }
+    } catch (err) {
+      if (err.name !== 'WorkerFailed') throw err;
+      ({ buffer } = await read()); // the buffer went to the worker that stopped
+    }
+    state.parsedIn = 'page';
+    return MD.analyze(buffer, { onStep, pause: slicer(token) });
+  }
+
+  /** The pixel checks: in the worker if it can decode images, else from the preview. */
+  async function checkPixels(file, preview) {
+    const inWorker = await analyzer.pixels(file);
+    if (inWorker) return inWorker.pixels;
+    return preview.ok ? analyzePixels(els.previewImg) : null;
+  }
+
   async function handleFile(file, { pasted = false } = {}) {
     clearError();
     const problem = validateFile(file);
@@ -167,14 +219,11 @@
 
     let result;
     try {
-      // Only the parts of the file the parsers need (see reader.js).
-      const { buffer } = await window.PixelPeekReader.readForAnalysis(file);
-      if (token !== state.token) return;
-      result = await MD.analyze(buffer);
+      result = await parse(file, token, null);
     } catch (err) {
       if (token !== state.token) return;
       setLoading(false);
-      const message = err instanceof MD.UnsupportedFormatError ? err.message : `Couldn't read "${file.name}": ${err && err.message ? err.message : 'unknown error'}.`;
+      const message = err.name === 'UnsupportedFormatError' ? err.message : `Couldn't read "${file.name}": ${err && err.message ? err.message : 'unknown error'}.`;
       showError(message);
       return;
     }
@@ -187,7 +236,13 @@
     const preview = await loadPreview(state.objectUrl);
     if (token !== state.token) return;
 
-    const pixels = preview.ok ? analyzePixels(els.previewImg) : null;
+    let pixels;
+    try {
+      pixels = await checkPixels(file, preview);
+    } catch (err) {
+      return; // a newer file replaced this one
+    }
+    if (token !== state.token) return;
     if (!preview.ok) {
       els.previewFrame.hidden = true;
       els.previewFallback.hidden = false;
@@ -208,6 +263,7 @@
     els.uploadSection.hidden = true;
     els.intro.hidden = true;
     els.results.hidden = false;
+    els.results.dataset.parsedIn = state.parsedIn;
     setLoading(false);
     els.resultsTitle.focus({ preventScroll: true });
     window.scrollTo({ top: 0, behavior: scrollBehavior() });
