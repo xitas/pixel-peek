@@ -6,4 +6,6 @@ module.exports = {
   ...base,
   testDir: 'tests/browser-slow',
   timeout: 60000,
+  // One browser at a time, so that timings measure the page, not a busy computer.
+  workers: 1,
 };

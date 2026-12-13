@@ -18,22 +18,95 @@ const dropAndMeasure = (page) =>
   page.evaluate(async () => {
     const dt = new DataTransfer();
     dt.items.add(/** @type {any} */ (window).largePng);
+    // Responsive means frames keep coming (both browsers) and no task runs long (Chromium reports these).
+    let longTask = 0;
+    try {
+      new PerformanceObserver((list) => list.getEntries().forEach((e) => { longTask = Math.max(longTask, e.duration); })).observe({ type: 'longtask' });
+    } catch (err) { /* Firefox has no long task timing */ }
     let last = performance.now();
     let gap = 0;
-    const timer = setInterval(() => {
+    let measuring = true;
+    const frame = () => {
       gap = Math.max(gap, performance.now() - last);
       last = performance.now();
-    }, 5);
+      if (measuring) requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
     document.body.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
     const results = /** @type {HTMLElement} */ (document.querySelector('#results'));
     await new Promise((resolve) => new MutationObserver(resolve).observe(results, { attributes: true, attributeFilter: ['hidden'] }));
-    clearInterval(timer);
-    return Math.max(gap, performance.now() - last);
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    measuring = false;
+    return Math.max(gap, longTask);
   });
 
 test('P1: parsing a large file does not freeze the page', async ({ page, appUrl }) => {
   await page.goto(appUrl);
   await buildLargePng(page);
-  expect(await dropAndMeasure(page), 'longest pause in ms').toBeLessThan(100);
+  expect(await dropAndMeasure(page), 'longest frame gap or task in ms').toBeLessThan(100);
   await expect(page.locator('#results')).toHaveAttribute('data-parsed-in', 'worker');
+});
+
+/** Drop the large file built above, or a tiny valid PNG. */
+const drop = (page, which) =>
+  page.evaluate((name) => {
+    const w = /** @type {any} */ (window);
+    const tiny = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='), (c) => c.charCodeAt(0));
+    const dt = new DataTransfer();
+    dt.items.add(name === 'large' ? w.largePng : new File([tiny], 'small.png', { type: 'image/png' }));
+    document.body.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+  }, which);
+
+/** Every title the results showed, to prove a replaced or cancelled file never showed. */
+const recordTitles = (page) =>
+  page.evaluate(() => {
+    const w = /** @type {any} */ (window);
+    w.titles = [];
+    new MutationObserver(() => w.titles.push(document.querySelector('#results-title').textContent)).observe(document.querySelector('#results-title'), { childList: true });
+  });
+/** Each title once: a file's results render twice, first without the pixel checks. */
+const titles = (page) => page.evaluate(() => /** @type {any} */ (window).titles);
+
+test.beforeEach(async ({ page, appUrl }) => {
+  await page.goto(appUrl);
+  await buildLargePng(page);
+  await recordTitles(page);
+});
+
+test('shows the steps while a large file is parsed', async ({ page }) => {
+  await page.evaluate(() => {
+    const w = /** @type {any} */ (window);
+    w.steps = [];
+    new MutationObserver(() => w.steps.push(document.querySelector('#loading-step').textContent)).observe(document.querySelector('#loading-step'), { childList: true });
+  });
+  await drop(page, 'large');
+  await expect(page.locator('#loading')).toBeVisible();
+  await expect(page.locator('#results-title')).toHaveText('large.png', { timeout: 30000 });
+  await expect(page.locator('#loading')).toBeHidden();
+  expect(await page.evaluate(() => /** @type {any} */ (window).steps)).toContain('Reading the file structure…');
+});
+
+test('Cancel stops a large file, by mouse and by keyboard', async ({ page }) => {
+  for (const how of ['mouse', 'keyboard']) {
+    await drop(page, 'large');
+    await expect(page.locator('#cancel-btn')).toBeFocused();
+    if (how === 'mouse') await page.click('#cancel-btn');
+    else await page.keyboard.press('Escape');
+    await expect(page.locator('#loading')).toBeHidden();
+    await expect(page.locator('#dropzone')).toBeVisible();
+  }
+  // The fresh worker takes the next file; the cancelled one never shows.
+  await drop(page, 'small');
+  await expect(page.locator('#results-title')).toHaveText('small.png');
+  await expect(page.locator('#results')).toHaveAttribute('data-parsed-in', 'worker');
+  expect([...new Set(await titles(page))]).toEqual(['small.png']);
+});
+
+test('a second file replaces the first one mid-parse', async ({ page }) => {
+  await drop(page, 'large');
+  await expect(page.locator('#loading-step')).toHaveText('Reading the file structure…', { timeout: 30000 });
+  await drop(page, 'small');
+  await expect(page.locator('#results-title')).toHaveText('small.png');
+  await expect(page.locator('#loading')).toBeHidden();
+  expect([...new Set(await titles(page))]).toEqual(['small.png']);
 });
