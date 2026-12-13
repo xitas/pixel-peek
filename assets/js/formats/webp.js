@@ -18,6 +18,12 @@
    * WebP
    * ================================================================== */
 
+  // The chunks whose data parseWebp reads in full, and the image bitstreams of
+  // which it reads only a header. reader.js keeps these and drops the rest.
+  const READ_CHUNKS = new Set(['VP8X', 'ICCP', 'EXIF', 'XMP ', 'ANIM', 'ANMF']);
+  const BITSTREAM_CHUNKS = new Set(['VP8 ', 'VP8L']);
+  const BITSTREAM_HEADER = 16;
+
   async function parseWebp(buffer, bytes, out) {
     const view = new DataView(buffer);
     const len = bytes.length;
@@ -126,7 +132,7 @@
   }
 
   const api = {
-    parse: parseWebp,
+    parse: parseWebp, READ_CHUNKS, BITSTREAM_CHUNKS, BITSTREAM_HEADER,
   };
 
   global.PixelPeekWebp = api;

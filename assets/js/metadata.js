@@ -167,6 +167,7 @@
 
   const api = {
     analyze,
+    detectFormat,
     UnsupportedFormatError,
     SUPPORTED_FORMATS: Object.values(FORMATS).map((f) => f.name),
   };

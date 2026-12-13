@@ -75,3 +75,21 @@ describe('crafted files', () => {
     });
   }
 });
+
+describe('reader on damaged files', () => {
+  it('reading only the needed parts gives the result of the whole file', { timeout: 240000 }, async () => {
+    const MD = require('../helpers/load.js').metadata();
+    const R = require('../../assets/js/reader.js');
+    const outcome = (buffer) => MD.analyze(buffer).catch((err) => ({ thrown: err.name, message: err.message }));
+    let total = 0;
+    for (const seed of corpus().filter((f) => f.data.length)) {
+      for (let s = 1; s <= 120; s++) {
+        const data = I.mutate(seed.data, s * 15485863 + seed.data.length);
+        const read = await R.readForAnalysis(new Blob([data]));
+        assert.deepEqual(await outcome(read.buffer), await outcome(Uint8Array.from(data).buffer), `${seed.name} #${s}`);
+        total++;
+      }
+    }
+    assert.ok(total > 4000);
+  });
+});

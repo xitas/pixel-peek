@@ -64,6 +64,10 @@
     if (clean) addText(out, key || '(no keyword)', clean);
   }
 
+  // The chunks whose data parsePng reads. reader.js keeps their data and drops
+  // the rest (image data above all); keep this list in step with the switch below.
+  const READ_CHUNKS = new Set(['IHDR', 'PLTE', 'tRNS', 'gAMA', 'sRGB', 'cHRM', 'cICP', 'iCCP', 'pHYs', 'tIME', 'acTL', 'eXIf', 'tEXt', 'zTXt', 'iTXt', 'IEND']);
+
   async function parsePng(buffer, bytes, out) {
     const view = new DataView(buffer);
     const len = bytes.length;
@@ -218,7 +222,7 @@
   }
 
   const api = {
-    parse: parsePng, PNG_COLOR_TYPES, decodeRawProfile,
+    parse: parsePng, READ_CHUNKS, PNG_COLOR_TYPES, decodeRawProfile,
   };
 
   global.PixelPeekPng = api;
