@@ -737,8 +737,8 @@ main.container { flex: 1; padding-top: 40px; padding-bottom: 56px; }
   z-index: 70;
   display: grid;
   place-items: center;
+  /* No backdrop blur: redrawing it under the spinner held up frames in Firefox. */
   background: var(--overlay);
-  backdrop-filter: blur(2px);
 }
 .loading-panel {
   display: flex;
