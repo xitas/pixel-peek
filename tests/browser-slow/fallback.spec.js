@@ -9,13 +9,19 @@ test('parses a large file without a worker, without freezing', async ({ page, ap
     /** @type {any} */ (window).Worker = undefined;
   });
   await page.goto(appUrl);
-  const longest = await page.evaluate(async () => {
+  await page.evaluate(() => {
     const bytes = new Uint8Array(33 + 4e6 * 12);
     const view = new DataView(bytes.buffer);
     bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 0]);
     for (let at = 33; at < bytes.length; at += 12) view.setUint32(at + 4, 0x61614161);
+    const w = /** @type {any} */ (window);
+    w.largePng = new File([bytes], 'large.png', { type: 'image/png' });
+    // Built before measuring, and kept, so collecting 48 MB of garbage can't add a pause.
+    w.largeBytes = bytes;
+  });
+  const longest = await page.evaluate(async () => {
     const dt = new DataTransfer();
-    dt.items.add(new File([bytes], 'large.png', { type: 'image/png' }));
+    dt.items.add(/** @type {any} */ (window).largePng);
     // Responsive means frames keep coming (both browsers) and no task runs long (Chromium reports these).
     let longTask = 0;
     try {

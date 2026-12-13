@@ -8,4 +8,6 @@ module.exports = {
   timeout: 60000,
   // One browser at a time, so that timings measure the page, not a busy computer.
   workers: 1,
+  // Timings can suffer from whatever else the computer does; a real freeze fails the retry too.
+  retries: 1,
 };

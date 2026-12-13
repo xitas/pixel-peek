@@ -10,7 +10,10 @@ const buildLargePng = (page) =>
     const view = new DataView(bytes.buffer);
     bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 0]);
     for (let at = 33; at < bytes.length; at += 12) view.setUint32(at + 4, 0x61614161);
-    /** @type {any} */ (window).largePng = new File([bytes], 'large.png', { type: 'image/png' });
+    const w = /** @type {any} */ (window);
+    w.largePng = new File([bytes], 'large.png', { type: 'image/png' });
+    // Kept, so collecting 48 MB of garbage can't add a pause to what the tests measure.
+    w.largeBytes = bytes;
   });
 
 /** Drops the file built above and measures the longest pause of the page until the results show. */
