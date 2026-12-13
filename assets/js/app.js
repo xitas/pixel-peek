@@ -189,7 +189,8 @@
 
     let result;
     try {
-      const buffer = await file.arrayBuffer();
+      // Only the parts of the file the parsers need (see reader.js).
+      const { buffer } = await window.PixelPeekReader.readForAnalysis(file);
       if (token !== state.token) return;
       result = await MD.analyze(buffer);
     } catch (err) {
