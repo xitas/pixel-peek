@@ -65,12 +65,23 @@ describe('privacy: medium', () => {
     assert.match(finding(r, 'history').detail, /\(3 recorded edit steps, 3 document IDs\)/);
   });
 
-  it('comments and text, GPS without a position, and IPTC', async () => {
+  it('comments and text, GPS without a position', async () => {
     const r = report(await analyze(I.jpeg([J.exif(I.tiff({ ifd0: [ascii(0x010e, 'Desc')], gps: [{ tag: 6, type: T.RATIONAL, value: [[5, 1]] }] })), J.com('a note'), J.photoshop({ iptc: true }), J.sof()])));
     assert.match(finding(r, 'text').detail, /\(JPEG comment, description\)/);
     assert.equal(levelOf(r, 'gps-other'), 'medium');
     assert.equal(levelOf(r, 'location'), undefined);
-    assert.equal(levelOf(r, 'iptc'), 'medium');
+  });
+
+  it('IPTC: creators and places are High, its date and text Medium', async () => {
+    const r = report(await analyze(I.jpeg([J.photoshop({ iptc: I.iim(I.IPTC_FIELDS) }), J.sof()])));
+    assert.equal(finding(r, 'names').detail, 'Names can identify who took or owns the photo (IPTC creator: Ann Example, IPTC credit: Example Agency, IPTC copyright: (c) 2024 Ann Example).');
+    assert.deepEqual(finding(r, 'places'), { level: 'high', id: 'places', title: 'Place names', detail: 'Where the photo was taken or what it shows (Ribeira, Porto, Norte, Portugal), written in the IPTC data.' });
+    assert.match(finding(r, 'date').detail, /\(IPTC 2024-05-06 19:30:00 \+01:00\)/);
+    assert.match(finding(r, 'text').detail, /\(IPTC title, IPTC caption, IPTC keywords, IPTC instructions\)/);
+    const only = report(await analyze(I.jpeg([J.photoshop({ iptc: I.iim([[2, 95, 'Norte'], [2, 25, 'k'], [2, 25, 'j']]) }), J.sof()])));
+    assert.match(finding(only, 'places').detail, /\(Norte\)/);
+    assert.equal(levelOf(only, 'names'), undefined);
+    assert.equal(finding(only, 'iptc'), undefined, 'there is no catch-all IPTC finding any more');
   });
 
   it('extra images, data after the end and unknown segments', async () => {

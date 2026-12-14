@@ -29,7 +29,7 @@ const finding = (page, title) => page.locator('#privacy-list .finding').filter({
 
 test('reports what a file reveals, with the thumbnail warning and hidden data', async ({ page }) => {
   await open(page, 'beach.jpg', files.jpeg);
-  await expect(page.locator('#privacy-summary')).toHaveText('4 High · 10 Medium · 3 Info');
+  await expect(page.locator('#privacy-summary')).toHaveText('4 High · 9 Medium · 3 Info');
   await expect(finding(page, 'GPS location').locator('.level')).toHaveText('High');
   await expect(finding(page, 'Embedded thumbnail differs')).toContainText('The embedded thumbnail shows a different picture. It may reveal what was cropped out');
   await expect(finding(page, 'Exact capture date and time').locator('.level')).toHaveText('Medium');
