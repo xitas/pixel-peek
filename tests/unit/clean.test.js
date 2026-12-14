@@ -221,6 +221,11 @@ describe('cleaning: refusals', () => {
 
   it('says clearly that TIFF is not supported, and refuses other formats and no options', async () => {
     await refused(C.cleanFile(R.u8(await R.encode.tiff()), C.optionsFor()), /^Cleaning TIFF files isn't supported yet, so nothing was changed\.$/);
+    const rewriting = "isn't supported yet: it means rewriting where each part of the file lies, so nothing was changed.";
+    await refused(C.cleanFile(R.u8(await R.encode.avif()), C.optionsFor()), new RegExp(`^Cleaning AVIF files ${rewriting}$`));
+    await refused(C.cleanFile(require('../helpers/heif.js').cameraHeic(), C.optionsFor()), new RegExp(`^Cleaning HEIC files ${rewriting}$`));
+    assert.equal(C.notCleanable('heic', 'HEIF'), "Cleaning HEIF files isn't supported yet: it means rewriting where each part of the file lies");
+    assert.equal(C.notCleanable('jpeg'), null);
     await refused(C.cleanFile(I.concat('%PDF-1.7', new Uint8Array(20)), C.optionsFor()), /Only JPEG, PNG, WebP and GIF/);
     await refused(C.cleanFile(files.jpeg, only()), /Nothing is selected/);
   });

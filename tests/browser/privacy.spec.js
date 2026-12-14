@@ -12,6 +12,8 @@ const files = {};
 test.beforeAll(async () => {
   files.jpeg = Buffer.from(await FILES.jpeg());
   files.tiff = await R.encode.tiff();
+  files.avif = await R.encode.avif(48, 32, { exif: { IFD0: { Make: 'SharpCam', Artist: 'Ann Example' } } });
+  files.heic = Buffer.from(require('../helpers/heif.js').cameraHeic());
 });
 
 test.beforeEach(async ({ page, appUrl }) => {
@@ -105,4 +107,20 @@ test('a clean file reveals nothing personal, and TIFF says it cannot be cleaned'
   await open(page, 'scan.tif', files.tiff, 'image/tiff');
   await expect(page.locator('#remove-unsupported')).toHaveText("Cleaning TIFF files isn't supported yet.");
   await expect(page.locator('#clean-btn')).toBeDisabled();
+});
+
+test('HEIC and AVIF are read and reported, and say they cannot be cleaned yet', async ({ page }) => {
+  await open(page, 'photo.avif', files.avif, 'image/avif');
+  await expect(page.locator('#preview-img')).toBeVisible();
+  await expect(page.locator('#card-basic')).toContainText('AVIF (.avif)');
+  await expect(finding(page, 'Owner, artist or author names')).toContainText('artist: Ann Example');
+  await expect(page.locator('#remove-unsupported')).toHaveText("Cleaning AVIF files isn't supported yet: it means rewriting where each part of the file lies.");
+  await expect(page.locator('#clean-btn')).toBeDisabled();
+
+  await open(page, 'camera.heic', files.heic, 'image/heic');
+  await expect(page.locator('#preview-problem')).toHaveText("Most browsers can't display HEIC images; Safari can. The metadata was still read from the file.");
+  await expect(page.locator('#card-encoding')).toContainText('Grid of 2 × 2 tiles, each 256 × 256');
+  await expect(finding(page, 'GPS location').locator('.level')).toHaveText('High');
+  await expect(page.locator('#card-hidden')).toContainText('Depth map, 128 × 128');
+  await expect(page.locator('#card-hidden .thumb-missing')).toHaveText("This browser can't show it");
 });
