@@ -2,7 +2,7 @@
  * PixelPeek – metadata.js
  *
  * Format detection and the public entry point. The parsers live in
- * bytes.js, tiff.js, exif.js, icc.js, xmp.js and formats/*.js, which must be
+ * bytes.js, tiff.js, exif.js, icc.js, xmp.js, iptc.js and formats/*.js, which must be
  * loaded first. Everything here operates on an in-memory ArrayBuffer.
  * Nothing performs any network access, and nothing is persisted anywhere.
  *
@@ -17,6 +17,8 @@
   const { ascii, fmtInt, MAX_TEXT_ENTRIES } = global.PixelPeekBytes || require('./bytes.js');
   const { interpretExif, interpretGps } = global.PixelPeekExif || require('./exif.js');
   const { parseXmp } = global.PixelPeekXmp || require('./xmp.js');
+  const { getTag } = global.PixelPeekTiff || require('./tiff.js');
+  const { parseIptc, iptcInResources } = global.PixelPeekIptc || require('./iptc.js');
   const { parse: parseJpeg } = global.PixelPeekJpeg || require('./formats/jpeg.js');
   const { parse: parsePng } = global.PixelPeekPng || require('./formats/png.js');
   const { parse: parseGif } = global.PixelPeekGif || require('./formats/gif.js');
@@ -103,7 +105,7 @@
    * @param {ArrayBuffer} buffer
    * @param {object} [options]
    * @param {(step: string) => void} [options.onStep] told each step once, as it starts:
-   *   "structure", then any of "exif", "icc", "xmp" and "text"
+   *   "structure", then any of "exif", "icc", "xmp", "iptc" and "text"
    * @param {() => (Promise|undefined)} [options.pause] awaited every so often in long
    *   loops, so work on the page's own thread can let the page respond
    * @returns {Promise<object>} structured metadata result
@@ -136,6 +138,7 @@
       animation: null,
       icc: null,
       xmp: null,
+      iptc: null,
       text: [],
       exif: null,
       gps: null,
@@ -187,6 +190,21 @@
       }
     }
 
+    // TIFF files (and, rarely, EXIF blocks) keep IPTC in a tag, or in Photoshop resources.
+    if (out.tiff && !out.iptcBytes) {
+      const naa = getTag(out.tiff.ifd0, 0x83bb);
+      const photoshop = getTag(out.tiff.ifd0, 0x8649);
+      if (naa instanceof Uint8Array) out.iptcBytes = naa;
+      else if (photoshop instanceof Uint8Array) out.iptcBytes = iptcInResources(photoshop);
+    }
+    if (out.iptcBytes) {
+      out.step('iptc');
+      const { fields, charset, count, damaged, skipped } = parseIptc(out.iptcBytes);
+      out.iptc = { charset, count, fields };
+      if (damaged) out.warnings.push(`The IPTC data is damaged (${damaged}); only part of it was read.`);
+      if (skipped) out.warnings.push(`Only the first ${fmtInt(count)} IPTC fields were read.`);
+    }
+
     out.resolution = (out.exif && out.exif.fields.resolution) || out.jfifResolution || out.pngResolution || null;
 
     if (out.width === 0 || out.height === 0) {
@@ -200,6 +218,7 @@
     delete out.pause;
     delete out.tiff;
     delete out.xmpString;
+    delete out.iptcBytes;
     delete out.jfifResolution;
     delete out.pngResolution;
     return out;

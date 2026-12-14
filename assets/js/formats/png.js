@@ -2,7 +2,8 @@
  * PixelPeek – png.js
  *
  * PNG chunk walk: IHDR, palette, transparency, color chunks, iCCP, eXIf,
- * APNG and text chunks (tEXt, zTXt, iTXt, incl. XMP and raw profiles).
+ * APNG and text chunks (tEXt, zTXt, iTXt, incl. XMP and raw EXIF, XMP and
+ * IPTC profiles).
  *
  * Pure: bytes in, data out. No DOM, no network access, nothing is persisted.
  * Global: PixelPeekPng (also module.exports in Node).
@@ -16,6 +17,7 @@
   } = global.PixelPeekBytes || require('../bytes.js');
   const { tiffFromBytes } = global.PixelPeekTiff || require('../tiff.js');
   const { parseIcc } = global.PixelPeekIcc || require('../icc.js');
+  const { iptcInResources } = global.PixelPeekIptc || require('../iptc.js');
 
   /* ================================================================== *
    * PNG
@@ -54,6 +56,15 @@
         if (isXmp || /xmp/i.test(raw[1])) out.xmpString = out.xmpString || decodeText(isXmp ? data.subarray(XMP_HEADER.length) : data);
         else if (!out.tiff) tiffFromBytes(data, out, 'An embedded EXIF profile');
       }
+      return;
+    }
+    const iptc = key.match(/^Raw profile type (iptc|8bim)$/i);
+    if (iptc) {
+      const data = decodeRawProfile(value);
+      // IPTC itself, or (as ImageMagick often writes it) wrapped in Photoshop resources.
+      const block = !data ? null : data[0] === 0x1c ? data : iptcInResources(data);
+      if (block && !out.iptcBytes) out.iptcBytes = block.slice();
+      else if (!block) addText(out, key, '(hex-encoded profile, not decoded)');
       return;
     }
     if (/^Raw profile type/i.test(key)) {

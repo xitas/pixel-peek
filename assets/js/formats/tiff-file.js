@@ -68,7 +68,6 @@
     if (t(0x0142) != null) out.encoding.push(['Layout', `Tiled (${num(t(0x0142))} × ${num(t(0x0143))})`]);
     else out.encoding.push(['Layout', 'Strips']);
     out.encoding.push(['Image directories (pages)', tiff.hasMoreDirectories ? `${tiff.directoryCount} or more pages` : String(tiff.directoryCount)]);
-    if (getTag(tiff.ifd0, 0x83bb) != null) out.encoding.push(['IPTC-NAA', 'Present (not decoded)']);
 
     const icc = t(0x8773);
     if (icc instanceof Uint8Array) {

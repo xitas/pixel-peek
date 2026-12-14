@@ -102,6 +102,7 @@
     exif: 'Reading EXIF…',
     icc: 'Reading the color profile…',
     xmp: 'Reading XMP…',
+    iptc: 'Reading IPTC…',
     text: 'Reading embedded text…',
   };
 

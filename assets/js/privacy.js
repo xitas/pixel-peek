@@ -79,9 +79,7 @@
       xmpValue(result, 'dc:title') && 'XMP title', xmpValue(result, 'dc:description') && 'XMP description', xmpValue(result, 'dc:subject') && 'XMP keywords',
     ];
     if (texts.some(Boolean)) add('medium', 'text', 'Comments and text', `Text stored in the file (${list([...new Set(texts.filter(Boolean))])}) can say more than intended.`);
-    if (Object.fromEntries(result.encoding)['IPTC / Photoshop IRB'] || Object.fromEntries(result.encoding)['IPTC-NAA']) {
-      add('medium', 'iptc', 'IPTC data', "Photoshop and IPTC data that PixelPeek can't read; it can hold names, captions and places.");
-    }
+    if (result.iptc) add('medium', 'iptc', 'IPTC data', 'IPTC data can hold names, captions and places.');
     const extra = (result.multiPicture || []).slice(1);
     if (extra.length) {
       add('medium', 'extra-images', `${extra.length} extra image${extra.length === 1 ? '' : 's'}`, `The file holds more images than the one shown (${list(extra.map((m) => `${m.type}, ${kb(m.size)}`))}).`);
