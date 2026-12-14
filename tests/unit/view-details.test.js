@@ -64,10 +64,10 @@ describe('view.js: helpers', () => {
   });
 
   it('accepts every listed extension and MIME type', () => {
-    assert.deepEqual(V.ACCEPTED_EXTENSIONS, ['jpg', 'jpeg', 'jpe', 'jfif', 'png', 'apng', 'webp', 'gif', 'tif', 'tiff']);
+    assert.deepEqual(V.ACCEPTED_EXTENSIONS, ['jpg', 'jpeg', 'jpe', 'jfif', 'png', 'apng', 'webp', 'gif', 'tif', 'tiff', 'heic', 'heif', 'hif', 'avif']);
     for (const ext of V.ACCEPTED_EXTENSIONS) assert.equal(V.validateFile(file(`a.${ext.toUpperCase()}`)), null);
     for (const type of V.ACCEPTED_MIME) assert.equal(V.validateFile(file('a', 1, type.toUpperCase())), null);
-    assert.match(V.validateFile(file('a.heic')), /"a.heic" \(\.heic\) isn't a supported format/);
+    assert.match(V.validateFile(file('a.bmp')), /"a.bmp" \(\.bmp\) isn't a supported format/);
   });
 
   it('names downloads safely', () => {

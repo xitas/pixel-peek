@@ -93,12 +93,13 @@ describe('reader: reads less', () => {
     assert.ok(read.bytesRead < 2 * R.WINDOW, `read ${read.bytesRead} of ${file.length}`);
   });
 
-  it('unsupported files: only the first 4 KB; TIFF and GIF: everything', async () => {
+  it('unsupported files: only the first 4 KB; TIFF, HEIC and GIF: everything', async () => {
     const pdf = I.concat('%PDF-1.7', noise(MB));
     const read = await same(pdf);
     assert.deepEqual([read.method, read.buffer.byteLength], ['head', R.HEAD_SIZE]);
     const tiff = I.tiff({ ifd0: [{ tag: 0x0100, type: T.SHORT, value: 1 }], imageData: noise(2 * MB) });
     assert.deepEqual([(await same(tiff)).method, (await same(I.gif())).method], ['whole', 'whole']);
+    assert.equal((await same(require('../helpers/heif.js').cameraHeic())).method, 'whole');
   });
 });
 

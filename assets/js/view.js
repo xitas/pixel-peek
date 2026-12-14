@@ -20,8 +20,11 @@
    * ------------------------------------------------------------------ */
   const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100 MB
   const LARGE_FILE_SIZE = 25 * 1024 * 1024;
-  const ACCEPTED_EXTENSIONS = ['jpg', 'jpeg', 'jpe', 'jfif', 'png', 'apng', 'webp', 'gif', 'tif', 'tiff'];
-  const ACCEPTED_MIME = ['image/jpeg', 'image/pjpeg', 'image/png', 'image/apng', 'image/webp', 'image/gif', 'image/tiff', 'image/tiff-fx'];
+  const ACCEPTED_EXTENSIONS = ['jpg', 'jpeg', 'jpe', 'jfif', 'png', 'apng', 'webp', 'gif', 'tif', 'tiff', 'heic', 'heif', 'hif', 'avif'];
+  const ACCEPTED_MIME = [
+    'image/jpeg', 'image/pjpeg', 'image/png', 'image/apng', 'image/webp', 'image/gif', 'image/tiff', 'image/tiff-fx',
+    'image/heic', 'image/heif', 'image/heic-sequence', 'image/heif-sequence', 'image/avif',
+  ];
 
   /* ------------------------------------------------------------------ *
    * Formatting helpers
@@ -110,6 +113,7 @@
   /** Why the preview can't be shown. */
   function previewProblem(result) {
     if (result.kind === 'tiff') return "Most browsers can't display TIFF images. The metadata was still read from the file.";
+    if (result.kind === 'heic') return `Most browsers can't display ${result.format} images; Safari can. The metadata was still read from the file.`;
     return "Your browser couldn't display this image: its image data may be damaged, or use a feature the browser doesn't support. The metadata was still read from the file.";
   }
 
@@ -130,7 +134,7 @@
     const mimeOk = ACCEPTED_MIME.includes(type);
     if (!extOk && !mimeOk) {
       const what = type || (ext ? `.${ext}` : 'unknown type');
-      return `"${file.name}" (${what}) isn't a supported format. Please choose a JPEG, PNG, WebP, GIF or TIFF image.`;
+      return `"${file.name}" (${what}) isn't a supported format. Please choose a JPEG, PNG, WebP, GIF, TIFF, HEIC or AVIF image.`;
     }
     return null;
   }

@@ -22,10 +22,10 @@
   // The scripts the worker needs, in load order.
   const MODULES = [
     'PixelPeekBytes', 'PixelPeekTiff', 'PixelPeekExif', 'PixelPeekIcc', 'PixelPeekXmp', 'PixelPeekIptc',
-    'PixelPeekJpeg', 'PixelPeekPng', 'PixelPeekGif', 'PixelPeekWebp', 'PixelPeekTiffFile', 'PixelPeekMetadata',
-    'PixelPeekReader', 'PixelPeekPixels', 'PixelPeekHidden', 'PixelPeekCleanExif', 'PixelPeekCleanXmp',
-    'PixelPeekCleanIptc', 'PixelPeekCleanJpeg', 'PixelPeekCleanPng', 'PixelPeekCleanWebp', 'PixelPeekCleanGif',
-    'PixelPeekClean',
+    'PixelPeekIsobmff', 'PixelPeekJpeg', 'PixelPeekPng', 'PixelPeekGif', 'PixelPeekWebp', 'PixelPeekTiffFile',
+    'PixelPeekHeif', 'PixelPeekMetadata', 'PixelPeekReader', 'PixelPeekPixels', 'PixelPeekHidden', 'PixelPeekCleanExif',
+    'PixelPeekCleanXmp', 'PixelPeekCleanIptc', 'PixelPeekCleanJpeg', 'PixelPeekCleanPng', 'PixelPeekCleanWebp',
+    'PixelPeekCleanGif', 'PixelPeekClean',
   ];
   const START_TIMEOUT = 5000;
 

@@ -31,6 +31,14 @@ const encode = {
   webp: (w = 48, h = 32) => raw(w, h).webp({ quality: 80 }).toBuffer(),
   webpLossless: (w = 48, h = 32) => raw(w, h, 4).webp({ lossless: true }).toBuffer(),
   tiff: (w = 32, h = 24) => raw(w, h).tiff().toBuffer(),
+  /** AVIF (lossless, so decoding is exact) with EXIF, XMP and an ICC profile when given. */
+  avif: (w = 48, h = 32, { alpha = false, exif = null, xmp = null, icc = null } = {}) => {
+    let img = raw(w, h, alpha ? 4 : 3);
+    if (exif) img = img.withExif(exif);
+    if (xmp) img = img.withXmp(xmp);
+    if (icc) img = img.withIccProfile(icc);
+    return img.avif({ lossless: true, effort: 0 }).toBuffer();
+  },
   /** An animation of `frames` frames, each a different picture. */
   animated: async (format, frames = 3, w = 24, h = 16) => {
     const pngs = await Promise.all(Array.from({ length: frames }, (_, i) => raw(w, h, 4, i + 1).png().toBuffer()));
