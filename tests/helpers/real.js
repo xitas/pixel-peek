@@ -33,9 +33,9 @@ const encode = {
   tiff: (w = 32, h = 24) => raw(w, h).tiff().toBuffer(),
   /** An animation of `frames` frames, each a different picture. */
   animated: async (format, frames = 3, w = 24, h = 16) => {
-    const stacked = Buffer.concat(Array.from({ length: frames }, (_, i) => pixels(w, h, 4, i + 1)));
-    const img = sharp(stacked, { raw: { width: w, height: h * frames, channels: 4 } }).toFormat(format, { loop: 0, delay: new Array(frames).fill(100), pageHeight: h });
-    return sharp(await img.toBuffer(), { animated: true }).toFormat(format, format === 'gif' ? { loop: 0 } : { loop: 0, lossless: true }).toBuffer();
+    const pngs = await Promise.all(Array.from({ length: frames }, (_, i) => raw(w, h, 4, i + 1).png().toBuffer()));
+    const options = { loop: 0, delay: new Array(frames).fill(100), ...(format === 'webp' ? { lossless: true } : {}) };
+    return sharp(pngs, { join: { animated: true } }).toFormat(format, options).toBuffer();
   },
 };
 
