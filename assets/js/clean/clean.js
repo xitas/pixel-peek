@@ -54,6 +54,7 @@
   }
 
   const CLEANERS = { jpeg: cleanJpeg, png: cleanPng, webp: cleanWebp, gif: cleanGif };
+  const CLEANABLE = Object.keys(CLEANERS);
 
   /** Warnings that mean a file can't be read properly. */
   const damage = (result) => result.warnings.filter((w) => /truncated|could not be read|missing|Unexpected/i.test(w));
@@ -93,7 +94,7 @@
   }
 
   const api = {
-    OPTIONS, ALL, PRESETS, KEEP_BY_DEFAULT, CleanRefused, optionsFor, presetOf, cleanFile, cleanName,
+    OPTIONS, ALL, PRESETS, KEEP_BY_DEFAULT, CLEANABLE, CleanRefused, optionsFor, presetOf, cleanFile, cleanName,
   };
 
   // A worker can't load script files from file://, so it is built from this source (see worker.js).

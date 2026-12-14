@@ -37,6 +37,9 @@
     none: svg('<path d="M6 12h12"/>'),
     warn: svg('<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.5v.01"/>'),
     info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/>'),
+    high: svg('<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.5v.01"/>'),
+    medium: svg('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/>'),
+    image: svg('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>'),
   };
 
   /* ------------------------------------------------------------------ *
@@ -70,6 +73,17 @@
     previewBadges: $('#preview-badges'),
     toast: $('#toast'),
     live: $('#live-region'),
+    privacySummary: $('#privacy-summary'),
+    privacyList: $('#privacy-list'),
+    privacyChecking: $('#privacy-checking'),
+    privacyNote: $('#privacy-note'),
+    hiddenData: $('#hidden-data'),
+    presets: $('#presets'),
+    removeOptions: $('#remove-options'),
+    removedList: $('#removed-list'),
+    cleanFindings: $('#clean-findings'),
+    cleanNote: $('#clean-note'),
+    cleanResult: $('#clean-result'),
   };
 
   /* ------------------------------------------------------------------ *
@@ -193,8 +207,136 @@
     return h('div', { class: 'empty-state' }, h('span', { class: 'empty-icon', icon: 'info' }), h('div', {}, h('p', { class: 'empty-title', text: title }), h('p', { class: 'empty-body', text: body })));
   }
 
-  function notice(tone, text) {
-    return h('div', { class: `notice notice-${tone}`, role: tone === 'warn' ? 'note' : null }, h('span', { class: 'notice-icon', icon: tone === 'warn' ? 'warn' : 'info' }), h('p', { text }));
+  /** A notice; `action` ({ label, onclick }) adds a button after the text. */
+  function notice(tone, text, action) {
+    return h(
+      'div',
+      { class: `notice notice-${tone}`, role: tone === 'warn' ? 'note' : null },
+      h('span', { class: 'notice-icon', icon: tone === 'warn' ? 'warn' : 'info' }),
+      h('div', { class: 'notice-body' }, h('p', { text }), action && h('button', { type: 'button', class: 'btn notice-action', onclick: action.onclick, text: action.label })),
+    );
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Privacy: findings, hidden data and the Remove metadata panel
+   * ------------------------------------------------------------------ */
+  const { LEVEL_WORDS, NOTHING_FOUND, DISCLAIMER } = global.PixelPeekPrivacy;
+
+  /** Findings as list items: an icon and the word for the level (never only a color), a title and a line. */
+  function findingItems(findings) {
+    return findings.map((f) =>
+      h(
+        'li',
+        { class: `finding finding-${f.level}` },
+        h('span', { class: 'level' }, h('span', { class: 'level-icon', icon: f.level }), h('span', { text: LEVEL_WORDS[f.level] })),
+        h('div', { class: 'finding-text' }, h('p', { class: 'finding-title', text: f.title }), h('p', { class: 'finding-detail', text: f.detail })),
+      ),
+    );
+  }
+
+  /** The counts line: "2 High · 3 Medium · 4 Info", or that nothing personal was found. */
+  function countsLine(report) {
+    if (report.nothingPersonal) return `${NOTHING_FOUND}.`;
+    return ['high', 'medium', 'info'].filter((l) => report.counts[l]).map((l) => `${report.counts[l]} ${LEVEL_WORDS[l]}`).join(' · ');
+  }
+
+  function renderPrivacy(report) {
+    els.privacySummary.textContent = countsLine(report);
+    els.privacyList.replaceChildren(...findingItems(report.findings));
+    els.privacyChecking.textContent = report.checking ? 'Checking for hidden data…' : '';
+    els.privacyNote.textContent = DISCLAIMER;
+  }
+
+  const sizeOf = (n) => formatBytes(n);
+
+  /**
+   * The Hidden data card: thumbnails (shown, with whether they match), extra
+   * images, data after the end, unknown segments. Empty when there is none.
+   * `thumbUrls` are object URLs of the thumbnails, in the same order.
+   */
+  function renderHidden(result, checks, thumbUrls) {
+    const parts = [];
+    if (result.thumbnails.length) {
+      const verdicts = checks.thumbnails || [];
+      parts.push(
+        h('h4', { class: 'subsection-title', text: 'Embedded thumbnails' }),
+        h(
+          'ul',
+          { class: 'thumbs' },
+          result.thumbnails.map((t, i) => {
+            const v = verdicts[i];
+            const verdict = !v || v.same === null ? 'Could not be compared with the image' : v.same ? 'Shows the same picture as the image' : 'Shows a different picture';
+            return h(
+              'li',
+              { class: `thumb${v && v.same === false ? ' thumb-differs' : ''}` },
+              h('img', { src: thumbUrls[i], alt: `${t.source} thumbnail embedded in the file`, width: 160 }),
+              h('p', { class: 'thumb-label' }, v && v.same === false && h('span', { class: 'level-icon', icon: 'high' }), h('span', { text: `${t.source} thumbnail, ${sizeOf(t.bytes.length)}` })),
+              h('p', { class: 'thumb-verdict', text: verdict }),
+            );
+          }),
+        ),
+      );
+    }
+    const rows = [];
+    for (const m of (result.multiPicture || []).slice(1)) rows.push({ label: 'Extra image', value: `${m.type}, ${sizeOf(m.size)}`, mono: false });
+    if (checks.hidden && checks.hidden.trailing) rows.push({ label: 'Data after the end', value: `${sizeOf(checks.hidden.trailing.size)}, looks like ${checks.hidden.trailing.type} (not opened)`, mono: false });
+    for (const u of (checks.hidden && checks.hidden.unknown) || []) rows.push({ label: 'Unrecognized', value: `${u.name}${u.count > 1 ? ` ×${u.count}` : ''}, ${sizeOf(u.size)}`, mono: false });
+    if (rows.length) parts.push(kvList(rows));
+    if (!parts.length) {
+      els.hiddenData.replaceChildren();
+      return;
+    }
+    els.hiddenData.replaceChildren(card({ id: 'card-hidden', title: 'Hidden data', icon: 'image', subtitle: 'Thumbnails, extra images and data stored out of sight', wide: true, children: parts }));
+  }
+
+  /** The preset buttons and option checkboxes; `onchange()` is called on every change. */
+  function renderRemoveOptions(Clean, onchange) {
+    els.presets.replaceChildren(
+      ...Object.entries(Clean.PRESETS).map(([key, p]) => h('button', { type: 'button', class: 'btn preset', 'data-preset': key, 'aria-pressed': 'false', text: p.label })),
+    );
+    els.removeOptions.append(
+      ...Clean.OPTIONS.map((o) =>
+        h(
+          'label',
+          { class: 'option' },
+          h('input', { type: 'checkbox', name: 'remove', value: o.key, checked: o.on }),
+          h('span', { class: 'option-text' }, h('span', { class: 'option-label', text: o.label }), h('span', { class: 'option-hint', text: o.hint })),
+        ),
+      ),
+    );
+    els.presets.addEventListener('click', (e) => {
+      const button = e.target.closest('[data-preset]');
+      if (!button) return;
+      setRemoveOptions(Clean.optionsFor(button.dataset.preset));
+      onchange();
+    });
+    els.removeOptions.addEventListener('change', onchange);
+  }
+
+  const optionBoxes = () => [...els.removeOptions.querySelectorAll('input[type=checkbox]')];
+  const getRemoveOptions = () => Object.fromEntries(optionBoxes().map((b) => [b.value, b.checked]));
+  function setRemoveOptions(options) {
+    for (const b of optionBoxes()) b.checked = !!options[b.value];
+  }
+  /** Mark the preset the options match. */
+  function showPreset(preset) {
+    for (const b of els.presets.querySelectorAll('[data-preset]')) b.setAttribute('aria-pressed', String(b.dataset.preset === preset));
+  }
+
+  /** What the page does for buttons inside cards: { removeLocation() }. */
+  const handlers = {};
+  const setHandlers = (h2) => Object.assign(handlers, h2);
+
+  const MAX_LISTED = 12;
+  /** What cleaning removed, the bytes saved, and the cleaned file's own report. */
+  function renderCleanResult({ removed, saved }, report) {
+    const shown = removed.slice(0, MAX_LISTED).map((r) => h('li', { text: r }));
+    if (removed.length > MAX_LISTED) shown.push(h('li', { text: `and ${removed.length - MAX_LISTED} more` }));
+    shown.push(h('li', { class: 'saved', text: `${formatBytes(Math.max(0, saved))} smaller (${saved.toLocaleString('en-US')} bytes saved)` }));
+    els.removedList.replaceChildren(...shown);
+    els.cleanFindings.replaceChildren(...findingItems(report.findings));
+    els.cleanNote.textContent = `${countsLine(report)} ${DISCLAIMER}`;
+    els.cleanResult.hidden = false;
   }
 
   /* ------------------------------------------------------------------ *
@@ -319,7 +461,9 @@
           subtitle: 'Location embedded in the file',
           badge: result.gps.coordinates ? { tone: 'warn', icon: 'pin', text: 'Location data' } : null,
           children: [
-            result.gps.coordinates ? notice('warn', 'This image reveals where it was taken. Consider removing location data before sharing it publicly. Coordinates are shown here only – they are never sent anywhere.') : null,
+            result.gps.coordinates
+              ? notice('warn', 'This image reveals where it was taken. Consider removing location data before sharing it publicly. Coordinates are shown here only – they are never sent anywhere.', handlers.removeLocation && { label: 'Remove location', onclick: handlers.removeLocation })
+              : null,
             kvList(model.gps),
           ],
         }),
@@ -379,5 +523,6 @@
   global.PixelPeekRender = {
     ICONS, h, toast, announce, copyText, flashCopied, copyButton, card, kvRow, kvList, emptyState, notice,
     renderSummary, rawTagsDetails, renderCards, renderPreviewBadges, renderWarnings,
+    setHandlers, findingItems, countsLine, renderPrivacy, renderHidden, renderRemoveOptions, getRemoveOptions, setRemoveOptions, showPreset, renderCleanResult,
   };
 })(window);
