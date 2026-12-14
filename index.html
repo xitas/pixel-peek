@@ -233,10 +233,19 @@
          11. metadata.js          PixelPeekMetadata  format detection, analyze()
          12. reader.js            PixelPeekReader    reads only the parts of a file that are needed
          13. pixels.js            PixelPeekPixels    opaque, gray and average color checks
-         14. view.js              PixelPeekView      validation, row, summary and export models
-         15. worker.js            PixelPeekWorker    runs parsing and pixel checks in a worker
-         16. render.js            PixelPeekRender    DOM: cards, rows, copy, toast
-         17. app.js               (none)             DOM: upload, preview, events
+         14. hidden.js            PixelPeekHidden    data after the end, unknown segments
+         15. privacy.js           PixelPeekPrivacy   what the file reveals: High, Medium, Info
+         16. clean/exif.js        PixelPeekCleanExif removes EXIF tags in place
+         17. clean/xmp.js         PixelPeekCleanXmp  removes XMP properties
+         18. clean/jpeg.js        PixelPeekCleanJpeg JPEG cleaner
+         19. clean/png.js         PixelPeekCleanPng  PNG cleaner
+         20. clean/webp.js        PixelPeekCleanWebp WebP cleaner
+         21. clean/gif.js         PixelPeekCleanGif  GIF cleaner
+         22. clean/clean.js       PixelPeekClean     options, presets, cleanFile()
+         23. view.js              PixelPeekView      validation, row, summary and export models
+         24. worker.js            PixelPeekWorker    runs parsing and pixel checks in a worker
+         25. render.js            PixelPeekRender    DOM: cards, rows, copy, toast
+         26. app.js               (none)             DOM: upload, preview, events
   -->
   <script src="assets/js/bytes.js"></script>
   <script src="assets/js/tiff.js"></script>
@@ -251,6 +260,15 @@
   <script src="assets/js/metadata.js"></script>
   <script src="assets/js/reader.js"></script>
   <script src="assets/js/pixels.js"></script>
+  <script src="assets/js/hidden.js"></script>
+  <script src="assets/js/privacy.js"></script>
+  <script src="assets/js/clean/exif.js"></script>
+  <script src="assets/js/clean/xmp.js"></script>
+  <script src="assets/js/clean/jpeg.js"></script>
+  <script src="assets/js/clean/png.js"></script>
+  <script src="assets/js/clean/webp.js"></script>
+  <script src="assets/js/clean/gif.js"></script>
+  <script src="assets/js/clean/clean.js"></script>
   <script src="assets/js/view.js"></script>
   <script src="assets/js/worker.js"></script>
   <script src="assets/js/render.js"></script>

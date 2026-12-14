@@ -23,22 +23,28 @@
   const MODULES = [
     'PixelPeekBytes', 'PixelPeekTiff', 'PixelPeekExif', 'PixelPeekIcc', 'PixelPeekXmp', 'PixelPeekJpeg', 'PixelPeekPng',
     'PixelPeekGif', 'PixelPeekWebp', 'PixelPeekTiffFile', 'PixelPeekMetadata', 'PixelPeekReader', 'PixelPeekPixels',
+    'PixelPeekHidden', 'PixelPeekCleanExif', 'PixelPeekCleanXmp', 'PixelPeekCleanJpeg', 'PixelPeekCleanPng', 'PixelPeekCleanWebp',
+    'PixelPeekCleanGif', 'PixelPeekClean',
   ];
   const START_TIMEOUT = 5000;
 
   /**
-   * The worker's side. Messages in: { id, type: 'analyze', file } and
-   * { id, type: 'pixels', file }. A File crosses to a worker as a reference,
+   * The worker's side. Messages in: { id, type: 'analyze', file },
+   * { id, type: 'pixels', file }, { id, type: 'hidden', file, thumbnails }
+   * and { id, type: 'clean', file, options }. A File crosses to a worker as a reference,
    * so its bytes are never copied: the worker reads the slices it needs itself.
    * Messages out, with the same id: { type: 'progress', done, total } and
    * { type: 'step', step }, then { type: 'result', result } or
-   * { type: 'error', error: { name, message } }; or { type: 'pixels', supported, pixels }.
+   * { type: 'error', error: { name, message } }; or { type: 'pixels', supported, pixels };
+   * { type: 'hidden', hidden, thumbnails }; { type: 'cleaned', bytes, removed, saved }, whose
+   * bytes are moved back without a copy.
    * It first posts { type: 'ready' }.
    */
   function workerMain(scope) {
     scope.addEventListener('message', async (event) => {
       const { type, id } = event.data || {};
-      const reply = (message) => scope.postMessage({ id, ...message });
+      const reply = (message, transfer) => scope.postMessage({ id, ...message }, transfer || []);
+      const fail = (err) => reply({ type: 'error', error: { name: err && err.name, message: err && err.message } });
       if (type === 'analyze') {
         try {
           const onProgress = (done, total) => reply({ type: 'progress', done, total });
@@ -46,12 +52,30 @@
           const result = await scope.PixelPeekMetadata.analyze(buffer, { onStep: (step) => reply({ type: 'step', step }) });
           reply({ type: 'result', result });
         } catch (err) {
-          reply({ type: 'error', error: { name: err && err.name, message: err && err.message } });
+          fail(err);
         }
       } else if (type === 'pixels') {
         const X = scope.PixelPeekPixels;
         if (!X.canSampleBlob(scope)) reply({ type: 'pixels', supported: false, pixels: null });
         else reply({ type: 'pixels', supported: true, pixels: await X.sampleBlob(scope, event.data.file) });
+      } else if (type === 'hidden') {
+        try {
+          const hidden = await scope.PixelPeekHidden.scanHidden(event.data.file);
+          const X = scope.PixelPeekPixels;
+          const thumbnails = event.data.thumbnails.length && X.canSampleBlob(scope) ? await X.compareThumbnails(scope, event.data.file, event.data.thumbnails) : null;
+          reply({ type: 'hidden', hidden, thumbnails });
+        } catch (err) {
+          fail(err);
+        }
+      } else if (type === 'clean') {
+        try {
+          const bytes = new Uint8Array(await event.data.file.arrayBuffer());
+          const cleaned = await scope.PixelPeekClean.cleanFile(bytes, event.data.options);
+          const out = cleaned.bytes.buffer.byteLength === cleaned.bytes.length ? cleaned.bytes : cleaned.bytes.slice();
+          reply({ type: 'cleaned', bytes: out, removed: cleaned.removed, saved: cleaned.saved }, [out.buffer]);
+        } catch (err) {
+          fail(err);
+        }
       }
     });
     scope.postMessage({ type: 'ready' });
@@ -173,6 +197,14 @@
         }).then((reply) => reply && reply.result),
       /** { pixels } (null if the image can't be decoded), or null if the worker can't check pixels. */
       pixels: (file) => run({ type: 'pixels', file }).then((reply) => (reply && reply.supported ? { pixels: reply.pixels } : null)),
+      /**
+       * { hidden, thumbnails }: the hidden-data scan, and the thumbnail comparisons
+       * (null where the worker can't decode images). Null if no worker can run it.
+       */
+      hidden: (file, thumbnails) =>
+        run({ type: 'hidden', file, thumbnails: thumbnails.map((t) => ({ source: t.source, bytes: t.bytes })) }).then((reply) => reply && { hidden: reply.hidden, thumbnails: reply.thumbnails }),
+      /** { bytes, removed, saved } for the cleaned file, or null if no worker can run it. Refusals reject as CleanRefused. */
+      clean: (file, options) => run({ type: 'clean', file, options }).then((reply) => reply && { bytes: reply.bytes, removed: reply.removed, saved: reply.saved }),
       /** Stop the running job, if any, and have a fresh worker ready. */
       cancel() {
         lastId++;

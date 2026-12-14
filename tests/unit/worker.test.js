@@ -7,6 +7,7 @@ const { FakeWorker, tick } = require('../helpers/fake-worker.js');
 const MD = require('../helpers/load.js').metadata();
 require('../../assets/js/reader.js');
 require('../../assets/js/pixels.js');
+require('../../assets/js/clean/clean.js'); // and, through it, the cleaners and hidden.js
 const WK = require('../../assets/js/worker.js');
 
 const scope = { ...globalThis, Worker: FakeWorker, Blob, URL, PixelPeekMetadata: MD };
@@ -143,3 +144,31 @@ describe('worker: fallback', () => {
     assert.equal((await a.analyze(new Blob([I.gif()]))).format, 'GIF', 'a new worker takes over');
   });
 });
+
+describe('worker: hidden data and cleaning', () => {
+  it('scans for hidden data in the worker', async () => {
+    const a = analyzer();
+    const file = new Blob([png(), 'trailing text']);
+    const { hidden, thumbnails } = await a.hidden(file, []);
+    assert.deepEqual(hidden.trailing, { offset: png().length, size: 13, type: 'text' });
+    assert.equal(thumbnails, null, 'nothing to compare');
+  });
+
+  it('cleans in the worker and moves the bytes back without a copy', async () => {
+    const a = analyzer();
+    const file = new Blob([I.jpeg([I.J.exif(I.cameraExif({ thumbnail: Uint8Array.of(0xff, 0xd8, 0xff, 0xd9) })), I.J.com('note'), I.J.sof()])]);
+    const options = Object.fromEntries(globalThis.PixelPeekClean.ALL.map((k) => [k, k === 'text']));
+    const cleaned = await a.clean(file, options);
+    assert.ok(cleaned.bytes instanceof Uint8Array);
+    assert.deepEqual(cleaned.removed, ['EXIF: ImageDescription', 'EXIF: XPKeywords', 'EXIF: UserComment', 'JPEG comment (8 bytes)']);
+    assert.equal(cleaned.saved, file.size - cleaned.bytes.length);
+    assert.ok(cleaned.saved >= 8);
+  });
+
+  it('passes a refusal on by name', async () => {
+    const a = analyzer();
+    const tiff = new Blob([I.tiff({ ifd0: [{ tag: 0x0100, type: I.T.SHORT, value: 1 }] })]);
+    await assert.rejects(a.clean(tiff, globalThis.PixelPeekClean.optionsFor()), { name: 'CleanRefused', message: /TIFF/ });
+  });
+});
+
