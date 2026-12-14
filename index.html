@@ -134,6 +134,51 @@
 
       <div id="warnings" class="warnings" hidden></div>
 
+      <!-- ============ Privacy: what the file reveals, and removing it ============ -->
+      <div class="privacy-grid">
+        <article class="card privacy-card" id="privacy-card" aria-labelledby="privacy-title">
+          <header class="card-header">
+            <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/></svg></span>
+            <div class="card-heading">
+              <h3 id="privacy-title">What this file reveals</h3>
+              <p class="card-subtitle" id="privacy-summary"></p>
+            </div>
+          </header>
+          <ul class="findings" id="privacy-list"></ul>
+          <p class="privacy-checking" id="privacy-checking" role="status"></p>
+          <p class="privacy-note" id="privacy-note"></p>
+        </article>
+
+        <article class="card remove-card" id="remove-card" aria-labelledby="remove-title">
+          <header class="card-header">
+            <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></span>
+            <div class="card-heading">
+              <h3 id="remove-title" tabindex="-1">Remove metadata</h3>
+              <p class="card-subtitle">Only metadata is removed; the picture itself is copied exactly.</p>
+            </div>
+          </header>
+          <div class="remove-body">
+            <div class="presets" role="group" aria-label="Presets" id="presets"></div>
+            <fieldset class="remove-options" id="remove-options">
+              <legend>What to remove</legend>
+            </fieldset>
+            <p class="remove-unsupported" id="remove-unsupported" hidden></p>
+            <button type="button" class="btn btn-primary" id="clean-btn">Remove and download</button>
+            <p class="clean-status" id="clean-status" role="status"></p>
+            <div class="clean-result" id="clean-result" hidden>
+              <h4 class="subsection-title">Removed</h4>
+              <ul class="removed-list" id="removed-list"></ul>
+              <button type="button" class="btn" id="download-clean-btn">Download the cleaned file again</button>
+              <h4 class="subsection-title">What the cleaned file reveals</h4>
+              <ul class="findings" id="clean-findings"></ul>
+              <p class="privacy-note" id="clean-note"></p>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <div id="hidden-data"></div>
+
       <div class="results-grid">
         <aside class="results-aside" aria-label="Preview and summary">
           <article class="card preview-card" aria-labelledby="preview-title">
@@ -233,10 +278,19 @@
          11. metadata.js          PixelPeekMetadata  format detection, analyze()
          12. reader.js            PixelPeekReader    reads only the parts of a file that are needed
          13. pixels.js            PixelPeekPixels    opaque, gray and average color checks
-         14. view.js              PixelPeekView      validation, row, summary and export models
-         15. worker.js            PixelPeekWorker    runs parsing and pixel checks in a worker
-         16. render.js            PixelPeekRender    DOM: cards, rows, copy, toast
-         17. app.js               (none)             DOM: upload, preview, events
+         14. hidden.js            PixelPeekHidden    data after the end, unknown segments
+         15. privacy.js           PixelPeekPrivacy   what the file reveals: High, Medium, Info
+         16. clean/exif.js        PixelPeekCleanExif removes EXIF tags in place
+         17. clean/xmp.js         PixelPeekCleanXmp  removes XMP properties
+         18. clean/jpeg.js        PixelPeekCleanJpeg JPEG cleaner
+         19. clean/png.js         PixelPeekCleanPng  PNG cleaner
+         20. clean/webp.js        PixelPeekCleanWebp WebP cleaner
+         21. clean/gif.js         PixelPeekCleanGif  GIF cleaner
+         22. clean/clean.js       PixelPeekClean     options, presets, cleanFile()
+         23. view.js              PixelPeekView      validation, row, summary and export models
+         24. worker.js            PixelPeekWorker    runs parsing and pixel checks in a worker
+         25. render.js            PixelPeekRender    DOM: cards, rows, copy, toast
+         26. app.js               (none)             DOM: upload, preview, events
   -->
   <script src="assets/js/bytes.js"></script>
   <script src="assets/js/tiff.js"></script>
@@ -251,6 +305,15 @@
   <script src="assets/js/metadata.js"></script>
   <script src="assets/js/reader.js"></script>
   <script src="assets/js/pixels.js"></script>
+  <script src="assets/js/hidden.js"></script>
+  <script src="assets/js/privacy.js"></script>
+  <script src="assets/js/clean/exif.js"></script>
+  <script src="assets/js/clean/xmp.js"></script>
+  <script src="assets/js/clean/jpeg.js"></script>
+  <script src="assets/js/clean/png.js"></script>
+  <script src="assets/js/clean/webp.js"></script>
+  <script src="assets/js/clean/gif.js"></script>
+  <script src="assets/js/clean/clean.js"></script>
   <script src="assets/js/view.js"></script>
   <script src="assets/js/worker.js"></script>
   <script src="assets/js/render.js"></script>

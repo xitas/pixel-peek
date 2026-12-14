@@ -17,6 +17,9 @@
   const {
     h, toast, announce, copyText, flashCopied, renderSummary, renderCards, renderPreviewBadges, renderWarnings
   } = window.PixelPeekRender;
+  const Render = window.PixelPeekRender;
+  const Privacy = window.PixelPeekPrivacy;
+  const Clean = window.PixelPeekClean;
 
   const PREVIEW_TIMEOUT = 15000;
   // How long the page's own thread may parse before it lets the page respond.
@@ -59,6 +62,14 @@
     downloadJsonBtn: $('#download-json-btn'),
     loading: $('#loading'),
     loadingText: $('#loading-text'),
+    hiddenData: $('#hidden-data'),
+    removeTitle: $('#remove-title'),
+    removeOptions: $('#remove-options'),
+    removeUnsupported: $('#remove-unsupported'),
+    cleanBtn: $('#clean-btn'),
+    cleanStatus: $('#clean-status'),
+    cleanResult: $('#clean-result'),
+    downloadCleanBtn: $('#download-clean-btn'),
     loadingStep: $('#loading-step'),
     loadingProgress: $('#loading-progress'),
     cancelBtn: $('#cancel-btn'),
@@ -69,6 +80,10 @@
     token: 0,
     file: null,
     objectUrl: null,
+    result: null,
+    checks: {},
+    thumbUrls: [],
+    cleaned: null,
     parsedIn: null,
     progressTimer: null,
     returnFocus: null,
@@ -193,6 +208,15 @@
   /* ------------------------------------------------------------------ *
    * File intake
    * ------------------------------------------------------------------ */
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = h('a', { href: url, download: filename });
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   function releasePreview() {
     if (state.objectUrl) {
       URL.revokeObjectURL(state.objectUrl);
@@ -272,6 +296,7 @@
     els.results.setAttribute('aria-busy', 'true');
     state.file = file;
     showResults(file, result, { ok: false }, undefined, pasted);
+    startPrivacy(file, result);
 
     els.uploadSection.hidden = true;
     els.intro.hidden = true;
@@ -299,7 +324,114 @@
     }
     const pixels = workerPixels ? workerPixels.pixels : preview.ok ? analyzePixels(els.previewImg) : null;
     showResults(file, result, preview, pixels, pasted);
+
+    // Hidden data needs the whole file, so it comes last.
+    let checks;
+    try {
+      checks = await checkHidden(file, result);
+    } catch (err) {
+      if (token !== state.token) return;
+      checks = { hidden: null, thumbnails: null };
+    }
+    if (token !== state.token) return;
+    state.checks = checks;
+    Render.renderPrivacy(Privacy.privacyReport(result, checks));
+    Render.renderHidden(result, checks, state.thumbUrls);
+    els.cleanBtn.disabled = !Clean.CLEANABLE.includes(result.kind);
     els.results.setAttribute('aria-busy', 'false');
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Privacy: hidden data and removing metadata
+   * ------------------------------------------------------------------ */
+  /** Hidden data and thumbnail comparisons: in the worker, or on the page's thread. */
+  async function checkHidden(file, result) {
+    const inWorker = await analyzer.hidden(file, result.thumbnails);
+    if (inWorker) return inWorker;
+    const hidden = await window.PixelPeekHidden.scanHidden(file);
+    const canCompare = result.thumbnails.length && Pixels.canSampleBlob(window);
+    return { hidden, thumbnails: canCompare ? await Pixels.compareThumbnails(window, file, result.thumbnails) : null };
+  }
+
+  function releaseThumbnails() {
+    state.thumbUrls.forEach((u) => URL.revokeObjectURL(u));
+    state.thumbUrls = [];
+  }
+
+  /** The first report, while the hidden-data checks run, and the panel for this file. */
+  function startPrivacy(file, result) {
+    state.result = result;
+    state.checks = {};
+    state.cleaned = null;
+    releaseThumbnails();
+    state.thumbUrls = result.thumbnails.map((t) => URL.createObjectURL(new Blob([t.bytes], { type: 'image/jpeg' })));
+    Render.renderPrivacy(Privacy.privacyReport(result));
+    els.hiddenData.replaceChildren();
+    els.cleanResult.hidden = true;
+    els.cleanStatus.textContent = '';
+    const cleanable = Clean.CLEANABLE.includes(result.kind);
+    els.removeUnsupported.hidden = cleanable;
+    els.removeUnsupported.textContent = cleanable ? '' : result.kind === 'tiff' ? "Cleaning TIFF files isn't supported yet." : 'Only JPEG, PNG, WebP and GIF files can be cleaned.';
+    els.removeOptions.disabled = !cleanable;
+    els.cleanBtn.disabled = true; // until the checks finish
+  }
+
+  function syncPreset() {
+    Render.showPreset(Clean.presetOf(Render.getRemoveOptions()));
+  }
+
+  /** Clean the current file, download the result and show what the cleaned file still reveals. */
+  async function cleanCurrent() {
+    const file = state.file;
+    if (!file || els.cleanBtn.disabled) return;
+    const token = state.token;
+    const options = Render.getRemoveOptions();
+    els.cleanBtn.disabled = true;
+    els.cleanResult.hidden = true;
+    els.cleanStatus.textContent = 'Removing metadata…';
+    let cleaned;
+    try {
+      cleaned = await analyzer.clean(file, options);
+      if (!cleaned) {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        cleaned = await Clean.cleanFile(bytes, options);
+      }
+    } catch (err) {
+      if (token !== state.token) return;
+      els.cleanBtn.disabled = false;
+      els.cleanStatus.textContent = err.name === 'CleanRefused' ? err.message : `The file couldn't be cleaned (${err.message}).`;
+      return;
+    }
+    if (token !== state.token) return;
+    const blob = new Blob([cleaned.bytes], { type: state.result.mime });
+    state.cleaned = { blob, name: Clean.cleanName(file.name) };
+    downloadBlob(blob, state.cleaned.name);
+    els.cleanStatus.textContent = `Downloaded ${state.cleaned.name}. Checking the cleaned file…`;
+
+    // The cleaned file, read again from scratch, so the report shows what really is in it.
+    let report;
+    try {
+      const result = await parse(blob, token, null);
+      const checks = await checkHidden(blob, result);
+      report = Privacy.privacyReport(result, checks);
+    } catch (err) {
+      if (token !== state.token) return;
+      report = null;
+    }
+    if (token !== state.token) return;
+    els.cleanBtn.disabled = false;
+    els.cleanStatus.textContent = `Downloaded ${state.cleaned.name}.`;
+    if (report) Render.renderCleanResult(cleaned, report);
+    announce(`Cleaned file downloaded as ${state.cleaned.name}. ${cleaned.removed.length} items removed.`);
+  }
+
+  /** The GPS notice's button: select "Remove location only" and go to the panel. */
+  function goRemoveLocation() {
+    Render.setRemoveOptions(Clean.optionsFor('location'));
+    syncPreset();
+    els.removeTitle.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
+    els.removeTitle.focus({ preventScroll: true });
+    announce('Remove location only is selected. Use Remove and download to save a copy without the location.');
   }
 
   /** Render the results; `pixels` is undefined while they are still being checked. */
@@ -324,6 +456,9 @@
     els.warnings.replaceChildren();
     els.results.hidden = true;
     els.results.setAttribute('aria-busy', 'false');
+    releaseThumbnails();
+    state.result = null;
+    state.cleaned = null;
     els.uploadSection.hidden = false;
     els.intro.hidden = false;
     clearError();
@@ -364,6 +499,11 @@
     els.replaceBtn.addEventListener('click', openPicker);
     els.removeBtn.addEventListener('click', () => reset());
     els.errorDismiss.addEventListener('click', clearError);
+    Render.renderRemoveOptions(Clean, syncPreset);
+    syncPreset();
+    Render.setHandlers({ removeLocation: goRemoveLocation });
+    els.cleanBtn.addEventListener('click', cleanCurrent);
+    els.downloadCleanBtn.addEventListener('click', () => state.cleaned && downloadBlob(state.cleaned.blob, state.cleaned.name));
     els.cancelBtn.addEventListener('click', cancel);
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && state.busy) {

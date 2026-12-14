@@ -16,7 +16,7 @@ class FakeWorker {
     this.inside = [];
     this.terminated = false;
     this.received = [];
-    const context = { TextDecoder, DecompressionStream, Blob, console, setTimeout, clearTimeout };
+    const context = { TextDecoder, TextEncoder, DecompressionStream, Blob, console, setTimeout, clearTimeout, atob };
     context.self = context;
     context.addEventListener = (type, fn) => type === 'message' && this.inside.push(fn);
     context.postMessage = (data) => this.deliver(structuredClone(data));

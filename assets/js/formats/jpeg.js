@@ -11,7 +11,7 @@
   'use strict';
 
   const { decodeText, ascii, cleanText, addText, pad2 } = global.PixelPeekBytes || require('../bytes.js');
-  const { parseTiff } = global.PixelPeekTiff || require('../tiff.js');
+  const { parseTiff, getTag } = global.PixelPeekTiff || require('../tiff.js');
   const { parseIcc } = global.PixelPeekIcc || require('../icc.js');
 
   /* ================================================================== *
@@ -63,6 +63,58 @@
 
   // Matches PixelPeekMetadata.PAUSE_EVERY; metadata.js loads after the formats.
   const PAUSE_EVERY = 1024;
+
+  // Multi-picture (MPF) image types, from CIPA DC-007.
+  const MPF_TYPES = {
+    0x030000: 'Primary image', 0x010001: 'Large thumbnail (VGA)', 0x010002: 'Large thumbnail (full HD)',
+    0x010003: 'Large thumbnail (4K)', 0x010004: 'Large thumbnail (8K)', 0x010005: 'Large thumbnail (16K)',
+    0x020001: 'Panorama frame', 0x020002: 'Stereo (disparity) image', 0x020003: 'Multi-angle image',
+    0x000000: 'Unspecified image (often a depth or gain map)',
+  };
+  const MAX_MPF_IMAGES = 64;
+  const MAX_PHOTOSHOP_RESOURCES = 1000;
+  const MAX_THUMBNAIL_BYTES = 256 * 1024;
+
+  /**
+   * The multi-picture index of an APP2 "MPF" segment: [{ type, size, offset }],
+   * offsets from the start of the file. The first entry is the main image.
+   */
+  function readMpf(buffer, start, length) {
+    const tiff = parseTiff(buffer, start, length);
+    const entries = getTag(tiff.ifd0, 0xb002);
+    if (!(entries instanceof Uint8Array) || entries.length < 16) return null;
+    const view = new DataView(entries.buffer, entries.byteOffset, entries.byteLength);
+    const images = [];
+    for (let i = 0; i < Math.min(entries.length / 16, MAX_MPF_IMAGES) && (i + 1) * 16 <= entries.length; i++) {
+      const attr = view.getUint32(i * 16, tiff.littleEndian) & 0xffffff;
+      const size = view.getUint32(i * 16 + 4, tiff.littleEndian);
+      const offset = view.getUint32(i * 16 + 8, tiff.littleEndian);
+      images.push({ type: MPF_TYPES[attr] || `Image type 0x${attr.toString(16).padStart(6, '0')}`, size, offset: i === 0 ? 0 : start + offset });
+    }
+    return images;
+  }
+
+  /** The JPEG thumbnail in Photoshop resources (APP13: 8BIM 0x040C, or 0x0409 from Photoshop 4), or null. */
+  function photoshopThumbnail(bytes, start, end) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let p = start;
+    for (let n = 0; n < MAX_PHOTOSHOP_RESOURCES && p + 12 <= end; n++) {
+      if (ascii(bytes, p, 4) !== '8BIM') return null;
+      const id = view.getUint16(p + 4);
+      const nameLength = bytes[p + 6];
+      const sizeAt = p + 6 + ((nameLength + 2) & ~1); // a Pascal string padded to an even length
+      if (sizeAt + 4 > end) return null;
+      const size = view.getUint32(sizeAt);
+      const data = sizeAt + 4;
+      if (data + size > end) return null;
+      if ((id === 0x040c || id === 0x0409) && size > 28 && view.getUint32(data) === 1) {
+        const jpeg = bytes.subarray(data + 28, data + size);
+        return jpeg.length <= MAX_THUMBNAIL_BYTES && jpeg[0] === 0xff && jpeg[1] === 0xd8 ? jpeg.slice() : null;
+      }
+      p = data + size + (size & 1);
+    }
+    return null;
+  }
 
   async function parseJpeg(buffer, bytes, out) {
     const view = new DataView(buffer);
@@ -120,9 +172,18 @@
           icc.push({ seq: bytes[d + 12], data: bytes.subarray(d + 14, d + dLen) });
         } else if (ascii(bytes, d, 4) === 'MPF\0') {
           hasMpf = true;
+          if (!out.multiPicture) {
+            try {
+              out.multiPicture = readMpf(buffer, d + 4, dLen - 4);
+            } catch (err) {
+              out.warnings.push(`The multi-picture index is present but could not be read (${err.message}).`);
+            }
+          }
         }
       } else if (marker === 0xed && ascii(bytes, d, 14) === 'Photoshop 3.0\0') {
         hasIptc = true;
+        const thumbnail = photoshopThumbnail(bytes, d + 14, d + dLen);
+        if (thumbnail && !out.thumbnails.some((t) => t.source === 'Photoshop')) out.thumbnails.push({ source: 'Photoshop', bytes: thumbnail });
       } else if (marker === 0xee && ascii(bytes, d, 5) === 'Adobe' && dLen >= 12) {
         adobeTransform = bytes[d + 11];
       } else if (marker === 0xfe) {
@@ -218,7 +279,7 @@
   }
 
   const api = {
-    parse: parseJpeg, JPEG_SOF, chromaSubsampling, estimateQuality,
+    parse: parseJpeg, JPEG_SOF, MPF_TYPES, readMpf, photoshopThumbnail, chromaSubsampling, estimateQuality,
   };
 
   // A worker can't load script files from file://, so it is built from this source (see worker.js).

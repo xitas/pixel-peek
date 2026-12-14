@@ -143,6 +143,8 @@
       warnings: [],
       tiff: null,
       xmpString: null,
+      thumbnails: [],
+      multiPicture: null,
       step: reportOnce(onStep),
       pause,
     };
@@ -161,6 +163,8 @@
       out.step('exif');
       out.warnings.push(...out.tiff.warnings);
       try {
+        // In a TIFF file IFD1 is the second page; elsewhere it describes the EXIF thumbnail.
+        if (kind !== 'tiff' && out.tiff.thumbnail) out.thumbnails.unshift({ source: 'EXIF', bytes: out.tiff.thumbnail.bytes });
         out.exif = interpretExif(out.tiff);
         out.gps = interpretGps(out.tiff.gps, out.tiff.littleEndian);
         if (kind === 'jpeg' && out.exif.thumbnailBytes) {
@@ -176,6 +180,8 @@
       out.step('xmp');
       try {
         out.xmp = parseXmp(out.xmpString);
+        if (out.xmp.thumbnail) out.thumbnails.push({ source: 'XMP', bytes: out.xmp.thumbnail });
+        delete out.xmp.thumbnail;
       } catch (err) {
         out.xmp = { size: out.xmpString.length, fields: [] };
       }

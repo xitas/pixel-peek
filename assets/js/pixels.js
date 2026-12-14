@@ -52,6 +52,120 @@
     };
   }
 
+  /* ------------------------------------------------------------------ *
+   * Comparing an embedded thumbnail with the image
+   * ------------------------------------------------------------------ */
+
+  const SIGNATURE_SIZE = 16;
+  // Correlation of the two signatures below which they show different pictures.
+  const SAME_PICTURE = 0.75;
+  // Width-to-height ratios further apart than this mean a different crop.
+  const SAME_SHAPE = 0.12;
+
+  const luminance = (d, i) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+
+  /**
+   * Bars of one flat color along the edges, as cameras add to fit a thumbnail
+   * into 160 × 120: { left, top, right, bottom } of the picture inside them.
+   */
+  function pictureArea(data, width, height) {
+    const flat = (from, to, step, count) => {
+      let min = 255;
+      let max = 0;
+      for (let k = 0; k < count; k++) {
+        const v = luminance(data, (from + k * step) * 4);
+        min = Math.min(min, v);
+        max = Math.max(max, v);
+      }
+      return max - min < 12;
+    };
+    const row = (y) => flat(y * width, 0, 1, width);
+    const col = (x) => flat(x, 0, width, height);
+    let top = 0;
+    let bottom = height;
+    let left = 0;
+    let right = width;
+    while (top < bottom - 1 && row(top) && row(bottom - 1) && top < height / 4) { top++; bottom--; }
+    while (left < right - 1 && col(left) && col(right - 1) && left < width / 4) { left++; right--; }
+    // Only matching bars on both sides count: a picture with a flat sky stays as it is.
+    return { left, top, right, bottom };
+  }
+
+  /**
+   * A small grayscale fingerprint of RGBA pixel data, with letterbox bars left
+   * out: the picture's shape and SIGNATURE_SIZE² brightness values, normalized
+   * so that brightness and contrast changes don't matter.
+   */
+  function signature(data, width, height) {
+    const { left, top, right, bottom } = pictureArea(data, width, height);
+    const w = right - left;
+    const h = bottom - top;
+    const n = SIGNATURE_SIZE;
+    const values = new Float64Array(n * n);
+    for (let gy = 0; gy < n; gy++) {
+      for (let gx = 0; gx < n; gx++) {
+        // The average of the pixels that fall into this cell.
+        const x0 = left + Math.floor((gx * w) / n);
+        const x1 = Math.max(x0 + 1, left + Math.floor(((gx + 1) * w) / n));
+        const y0 = top + Math.floor((gy * h) / n);
+        const y1 = Math.max(y0 + 1, top + Math.floor(((gy + 1) * h) / n));
+        let sum = 0;
+        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) sum += luminance(data, (y * width + x) * 4);
+        values[gy * n + gx] = sum / ((x1 - x0) * (y1 - y0));
+      }
+    }
+    const mean = values.reduce((a, b) => a + b, 0) / values.length;
+    const spread = Math.sqrt(values.reduce((a, b) => a + (b - mean) ** 2, 0) / values.length);
+    return { ratio: w / h, mean, spread, values: Array.from(values, (v) => (spread > 1 ? (v - mean) / spread : 0)) };
+  }
+
+  /** Do two signatures show the same picture? { same, score } with score from -1 to 1. */
+  function compareSignatures(a, b) {
+    const shape = Math.abs(Math.log(a.ratio / b.ratio));
+    // A flat image has no pattern to compare: then its brightness decides.
+    if (a.spread <= 1 || b.spread <= 1) {
+      const same = shape < SAME_SHAPE && Math.abs(a.mean - b.mean) < 16;
+      return { same, score: same ? 1 : 0 };
+    }
+    const score = a.values.reduce((sum, v, i) => sum + v * b.values[i], 0) / a.values.length;
+    return { same: shape < SAME_SHAPE && score >= SAME_PICTURE, score: Math.round(score * 1000) / 1000 };
+  }
+
+  /** The signature of an image Blob, decoded without turning it (thumbnails aren't turned either). */
+  async function blobSignature(scope, blob) {
+    let bitmap;
+    try {
+      bitmap = await scope.createImageBitmap(blob, { imageOrientation: 'none' });
+    } catch (err) {
+      return null;
+    }
+    try {
+      const scale = Math.min(1, 128 / Math.max(bitmap.width, bitmap.height));
+      const w = Math.max(1, Math.round(bitmap.width * scale));
+      const h = Math.max(1, Math.round(bitmap.height * scale));
+      const ctx = new scope.OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true });
+      if (!ctx) return null;
+      ctx.drawImage(bitmap, 0, 0, w, h);
+      return signature(ctx.getImageData(0, 0, w, h).data, w, h);
+    } finally {
+      bitmap.close();
+    }
+  }
+
+  /**
+   * Compare every thumbnail with the image: [{ source, same, score }], with
+   * same null where either can't be decoded.
+   */
+  async function compareThumbnails(scope, file, thumbnails) {
+    const main = await blobSignature(scope, file);
+    const out = [];
+    for (const t of thumbnails) {
+      const thumb = await blobSignature(scope, new scope.Blob([t.bytes], { type: 'image/jpeg' }));
+      out.push(main && thumb ? { source: t.source, ...compareSignatures(main, thumb) } : { source: t.source, same: null, score: null });
+    }
+    return out;
+  }
+
   /** Can this scope (a worker or the page) decode and sample an image by itself? */
   const canSampleBlob = (scope) => typeof scope.createImageBitmap === 'function' && typeof scope.OffscreenCanvas === 'function';
 
@@ -79,7 +193,8 @@
   }
 
   const api = {
-    MAX_SIDE, GRAY_TOLERANCE, toHex, sampleSize, summarize, canSampleBlob, sampleBlob,
+    MAX_SIDE, GRAY_TOLERANCE, SIGNATURE_SIZE, SAME_PICTURE, SAME_SHAPE, toHex, sampleSize, summarize, canSampleBlob, sampleBlob,
+    pictureArea, signature, compareSignatures, blobSignature, compareThumbnails,
   };
 
   // A worker can't load script files from file://, so it is built from this source (see worker.js).

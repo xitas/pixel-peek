@@ -109,7 +109,7 @@ function valueCount(type, value) {
  *   loop: make the last chained IFD point back at IFD0
  *   imageData: bytes referenced by StripOffsets/StripByteCounts in IFD0
  */
-function tiff({ le = true, ifd0 = [], exif = null, gps = null, ifd1 = null, pages = 0, loop = false, imageData = null, ifd0Offset = null } = {}) {
+function tiff({ le = true, ifd0 = [], exif = null, gps = null, ifd1 = null, pages = 0, loop = false, imageData = null, ifd0Offset = null, thumbnail = null } = {}) {
   const w16 = le ? le16 : be16;
   const w32 = le ? le32 : be32;
   // Header (8 bytes), then image data kept as one block, then everything else.
@@ -141,9 +141,11 @@ function tiff({ le = true, ifd0 = [], exif = null, gps = null, ifd1 = null, page
     const sorted = entries.slice().sort((a, b) => a.tag - b.tag);
     const at = push(w16(sorted.length));
     const valuePatches = [];
+    const valueAt = {};
     for (const e of sorted) {
       push(w16(e.tag));
       push(w16(e.type));
+      valueAt[e.tag] = size + 4;
       if (e.offset !== undefined) {
         push(w32(e.count));
         push(w32(e.offset));
@@ -165,7 +167,7 @@ function tiff({ le = true, ifd0 = [], exif = null, gps = null, ifd1 = null, page
       patch32(p.at, size);
       push(p.data);
     }
-    return { at, nextAt };
+    return { at, nextAt, valueAt };
   }
 
   const extra = [];
@@ -182,9 +184,17 @@ function tiff({ le = true, ifd0 = [], exif = null, gps = null, ifd1 = null, page
   patch32(4, ifd0Offset !== null ? ifd0Offset : first.at);
 
   let prev = first;
-  if (ifd1) {
-    const one = writeIfd(ifd1);
+  if (ifd1 || thumbnail) {
+    // A real thumbnail goes after IFD1, which points at it.
+    const entries = (ifd1 || [{ tag: 0x0103, type: T.SHORT, value: 6 }]).filter((e) => !thumbnail || (e.tag !== 0x0201 && e.tag !== 0x0202));
+    if (thumbnail) entries.push({ tag: 0x0201, type: T.LONG, value: 0 }, { tag: 0x0202, type: T.LONG, value: thumbnail.length });
+    const one = writeIfd(entries);
     patch32(prev.nextAt, one.at);
+    if (thumbnail) {
+      align();
+      patch32(one.valueAt[0x0201], size);
+      push(thumbnail);
+    }
     prev = one;
   }
   for (let i = 0; i < pages; i++) {
@@ -198,9 +208,10 @@ function tiff({ le = true, ifd0 = [], exif = null, gps = null, ifd1 = null, page
 }
 
 /** A camera-style EXIF structure with EXIF, GPS and thumbnail IFDs. */
-function cameraExif({ le = true, orientation = 1, gps = true, makerNote = true } = {}) {
+function cameraExif({ le = true, orientation = 1, gps = true, makerNote = true, thumbnail = null } = {}) {
   return tiff({
     le,
+    thumbnail,
     ifd0: [
       { tag: 0x010f, type: T.ASCII, value: 'TestCam' },
       { tag: 0x0110, type: T.ASCII, value: 'TestCam Model 7' },
@@ -306,6 +317,16 @@ function icc({ description = 'PixelPeek Test RGB', v4 = true, colorSpace = 'RGB 
   return concat(header, table, cprtP, descP);
 }
 
+/** An XMP thumbnail (xmpGImg), base64 with line breaks as Adobe writes them. */
+function xmpThumbnail(jpegBytes) {
+  const b64 = Buffer.from(jpegBytes).toString('base64').replace(/(.{76})/g, '$1&#xA;');
+  return `<xmp:Thumbnails><rdf:Alt><rdf:li rdf:parseType="Resource"><xmpGImg:format>JPEG</xmpGImg:format><xmpGImg:image>${b64}</xmpGImg:image></rdf:li></rdf:Alt></xmp:Thumbnails>`;
+}
+
+/** XMP edit history (xmpMM:History) and document IDs, as Photoshop writes them. */
+const XMP_HISTORY = `<xmpMM:InstanceID>xmp.iid:abc</xmpMM:InstanceID><xmpMM:OriginalDocumentID>xmp.did:orig</xmpMM:OriginalDocumentID>
+   <xmpMM:History><rdf:Seq><rdf:li stEvt:action="created" stEvt:softwareAgent="Editor 1"/><rdf:li stEvt:action="saved" stEvt:when="2024-05-06T10:00:00"/><rdf:li stEvt:action="saved"/></rdf:Seq></xmpMM:History>`;
+
 function xmp({ creatorTool = 'PixelPeek Builder 1.0', title = 'Sunset &amp; <sea>', creator = 'Ada Example', subject = ['beach', 'evening'], rights = null, extra = '' } = {}) {
   const lis = (items) => items.map((s) => `<rdf:li>${s}</rdf:li>`).join('');
   return `<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>
@@ -349,6 +370,27 @@ const J = {
     return segs;
   },
   mpf: () => jpegSeg(0xe2, concat('MPF\0', new Uint8Array(8))),
+  /**
+   * A multi-picture index (CIPA DC-007). `images` are [type, size, offset]; offsets
+   * count from the index's TIFF header, the first image (the primary) has offset 0.
+   */
+  mpfIndex: (images, le = false) => {
+    const entries = concat(images.map(([type, size, offset]) => (le ? [le32(type), le32(size), le32(offset), 0, 0, 0, 0] : [be32(type), be32(size), be32(offset), 0, 0, 0, 0])));
+    const index = tiff({ le, ifd0: [
+      { tag: 0xb000, type: T.UNDEFINED, value: '0100' },
+      { tag: 0xb001, type: T.LONG, value: images.length },
+      { tag: 0xb002, type: T.UNDEFINED, value: entries },
+    ] });
+    return jpegSeg(0xe2, concat('MPF\0', index));
+  },
+  /** Photoshop resources (APP13) holding a JPEG thumbnail, and optionally IPTC data. */
+  photoshop: ({ thumbnail = null, iptc = false, legacy = false } = {}) => {
+    const resource = (id, data) => concat('8BIM', be16(id), [0, 0], be32(data.length), data, data.length & 1 ? 0 : null);
+    const parts = [];
+    if (iptc) parts.push(resource(0x0404, concat([0x1c, 2, 0x50], be16(3), 'Ann')));
+    if (thumbnail) parts.push(resource(legacy ? 0x0409 : 0x040c, concat(be32(1), be32(160), be32(120), be32(480), be32(57600), be32(thumbnail.length), be16(24), be16(1), thumbnail)));
+    return jpegSeg(0xed, concat('Photoshop 3.0\0', parts));
+  },
   iptc: () => jpegSeg(0xed, concat('Photoshop 3.0\0', '8BIM', new Uint8Array(8))),
   adobe: (transform = 1) => jpegSeg(0xee, concat('Adobe', be16(100), be16(0), be16(0), transform)),
   com: (text) => jpegSeg(0xfe, utf8(text)),
@@ -605,7 +647,7 @@ function mutate(data, seed) {
 
 module.exports = {
   bytes, concat, utf8, be16, be32, le16, le24, le32, crc32, deflate,
-  T, TYPE_SIZES, tiff, cameraExif, icc, xmp,
+  T, TYPE_SIZES, tiff, cameraExif, icc, xmp, xmpThumbnail, XMP_HISTORY,
   J, jpeg, jpegSeg, injectJpeg,
   P, png, pngChunk,
   gif, lzw,
