@@ -13,6 +13,12 @@ python -m http.server
 
 No build step, no backend, no external requests.
 
+## Privacy
+
+The **What this file reveals** card lists what a file can tell about the person who made it, each marked High, Medium or Info: GPS location, serial numbers, names, dates, camera, software and edit history, comments, embedded thumbnails (and whether they show a different picture, for example before a crop), extra images, data after the end of the image and unrecognized data. It never calls a file safe: these checks look for common metadata only.
+
+**Remove metadata** saves a cleaned copy (`name-clean.ext`) of a JPEG, PNG, WebP or GIF without re-compressing it: only metadata segments and chunks are removed or rewritten, so the image data is copied exactly. The orientation and the color profile are kept unless chosen. Files that are damaged or unclear are refused rather than risk a broken file. TIFF can't be cleaned yet.
+
 ## Structure
 
 ```
@@ -32,9 +38,16 @@ assets/js/                     Plain scripts, loaded in this order; each defines
   formats/tiff-file.js         PixelPeekTiffFile  TIFF image properties
   metadata.js                  PixelPeekMetadata  Format detection and analyze()
   reader.js                    PixelPeekReader    Reads only the parts of a file the parsers need
-  pixels.js                    PixelPeekPixels    Opaque, gray and average color checks
+  pixels.js                    PixelPeekPixels    Opaque, gray and average color checks; thumbnail comparison
+  hidden.js                    PixelPeekHidden    Data after the end of the image, unknown segments and chunks
+  privacy.js                   PixelPeekPrivacy   What a file reveals: High, Medium and Info findings
+  clean/exif.js                PixelPeekCleanExif Removes EXIF tags in place
+  clean/xmp.js                 PixelPeekCleanXmp  Removes XMP properties
+  clean/jpeg.js, png.js,       PixelPeekClean…    One cleaner per format, without re-compressing
+    webp.js, gif.js
+  clean/clean.js               PixelPeekClean     Remove metadata options, presets and cleanFile()
   view.js                      PixelPeekView      Validation, card rows, summary and JSON export models
-  worker.js                    PixelPeekWorker    Reads and parses files in a background worker
+  worker.js                    PixelPeekWorker    Reads, parses and cleans files in a background worker
   render.js                    PixelPeekRender    Cards, rows, copy buttons, toast (DOM)
   app.js                       –                  Upload, drag and drop, paste, preview, events (DOM)
 tests/unit/                    Node unit tests
