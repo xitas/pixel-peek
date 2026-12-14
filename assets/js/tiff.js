@@ -19,6 +19,8 @@
 
   const TYPE_SIZES = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4];
   const COPYRIGHT_TAG = 0x8298;
+  // Embedded thumbnails are small; anything larger is left out, not copied.
+  const MAX_THUMBNAIL_BYTES = 256 * 1024;
   const MAX_IFD_ENTRIES = 1024;
   const MAX_ARRAY_VALUES = 4096;
   const MAX_DIRECTORIES = 512;
@@ -165,7 +167,15 @@
       next = nextOf(next);
     }
 
-    return { littleEndian: le, ifd0, exif, gps, ifd1, directoryCount, hasMoreDirectories: isReadable(next), warnings };
+    // IFD1 of an EXIF block describes its thumbnail: a JPEG at JPEGInterchangeFormat (0x0201).
+    let thumbnail = null;
+    const thumbAt = ifd1 ? num(getTag(ifd1, 0x0201)) : null;
+    const thumbLength = ifd1 ? num(getTag(ifd1, 0x0202)) : null;
+    if (thumbAt > 0 && thumbLength > 0 && thumbLength <= MAX_THUMBNAIL_BYTES && thumbAt + thumbLength <= len) {
+      thumbnail = { offset: thumbAt, bytes: new Uint8Array(buffer.slice(start + thumbAt, start + thumbAt + thumbLength)) };
+    }
+
+    return { littleEndian: le, ifd0, exif, gps, ifd1, thumbnail, directoryCount, hasMoreDirectories: isReadable(next), warnings };
   }
 
   /** Parse an EXIF block (with or without the "Exif\0\0" prefix) into out.tiff; failures become warnings. */
@@ -181,7 +191,7 @@
   }
 
   const api = {
-    TYPE_SIZES, MAX_IFD_ENTRIES, MAX_ARRAY_VALUES, MAX_DIRECTORIES, VALUE_BUDGET_FACTOR, VALUE_BUDGET_SLACK, getTag, parseTiff, tiffFromBytes,
+    TYPE_SIZES, MAX_THUMBNAIL_BYTES, MAX_IFD_ENTRIES, MAX_ARRAY_VALUES, MAX_DIRECTORIES, VALUE_BUDGET_FACTOR, VALUE_BUDGET_SLACK, getTag, parseTiff, tiffFromBytes,
   };
 
   // A worker can't load script files from file://, so it is built from this source (see worker.js).

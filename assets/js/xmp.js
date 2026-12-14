@@ -131,8 +131,43 @@
     return items.map((li) => toText(li.content)).filter(Boolean).join(', ');
   }
 
+  const MAX_THUMBNAIL_BYTES = 256 * 1024;
+  const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+
+  /** The first XMP thumbnail (xmpGImg:image, base64 JPEG), as bytes, or null. */
+  function xmpThumbnail(xml) {
+    const el = findElement(xml, 'xmpGImg:image');
+    const text = el ? el.content : findAttribute(xml, 'xmpGImg:image');
+    if (!text) return null;
+    // Adobe breaks the text into lines with &#xA; references.
+    const b64 = decodeEntities(text).replace(/\s+/g, '');
+    if (!BASE64.test(b64) || (b64.length * 3) / 4 > MAX_THUMBNAIL_BYTES || typeof atob !== 'function') return null;
+    let binary;
+    try {
+      binary = atob(b64);
+    } catch (err) {
+      return null;
+    }
+    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    return bytes[0] === 0xff && bytes[1] === 0xd8 ? bytes : null;
+  }
+
+  // Properties that track a file across edits.
+  const DOCUMENT_IDS = ['xmpMM:DocumentID', 'xmpMM:InstanceID', 'xmpMM:OriginalDocumentID', 'xmpMM:DerivedFrom', 'xmpMM:Ingredients'];
+
+  /** The edit history: how many steps xmpMM:History records, and which document IDs are present. */
+  function xmpHistory(xml) {
+    const history = findElement(xml, 'xmpMM:History');
+    // Steps are usually empty tags (<rdf:li stEvt:action="saved" .../>), so tags are counted.
+    let events = 0;
+    if (history) for (let at = history.content.indexOf('<rdf:li'); at >= 0; at = history.content.indexOf('<rdf:li', at + 7)) events++;
+    const photoshop = findElement(xml, 'photoshop:History') || findAttribute(xml, 'photoshop:History');
+    const ids = DOCUMENT_IDS.filter((prop) => findAttribute(xml, prop) !== null || findElement(xml, prop));
+    return { events, photoshopHistory: !!photoshop, ids };
+  }
+
   function parseXmp(xml) {
-    const result = { size: utf8Length(xml), fields: [] };
+    const result = { size: utf8Length(xml), fields: [], history: xmpHistory(xml), thumbnail: xmpThumbnail(xml) };
     for (const [prop, label] of XMP_PROPS) {
       const attribute = findAttribute(xml, prop);
       const element = attribute === null ? findElement(xml, prop) : null;
@@ -143,7 +178,7 @@
   }
 
   const api = {
-    XMP_PROPS, decodeEntities, parseXmp,
+    XMP_PROPS, DOCUMENT_IDS, MAX_THUMBNAIL_BYTES, decodeEntities, findAttribute, findElement, listItems, xmpThumbnail, xmpHistory, parseXmp,
   };
 
   // A worker can't load script files from file://, so it is built from this source (see worker.js).
