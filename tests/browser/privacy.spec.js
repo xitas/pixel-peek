@@ -29,13 +29,15 @@ const finding = (page, title) => page.locator('#privacy-list .finding').filter({
 
 test('reports what a file reveals, with the thumbnail warning and hidden data', async ({ page }) => {
   await open(page, 'beach.jpg', files.jpeg);
-  await expect(page.locator('#privacy-summary')).toHaveText('4 High · 9 Medium · 3 Info');
+  await expect(page.locator('#privacy-summary')).toHaveText('5 High · 9 Medium · 3 Info');
   await expect(finding(page, 'GPS location').locator('.level')).toHaveText('High');
+  await expect(finding(page, 'Place names')).toContainText('(Ribeira, Porto, Norte, Portugal)');
   await expect(finding(page, 'Embedded thumbnail differs')).toContainText('The embedded thumbnail shows a different picture. It may reveal what was cropped out');
   await expect(finding(page, 'Exact capture date and time').locator('.level')).toHaveText('Medium');
   await expect(finding(page, 'Color profile').locator('.level')).toHaveText('Info');
   await expect(page.locator('#privacy-note')).toHaveText('These checks look for common metadata. Other hidden data may exist.');
   await expect(page.locator('#privacy-checking')).toHaveText('');
+  await expect(page.locator('#card-iptc')).toContainText('Keywordsboats, harbour, evening');
 
   const hidden = page.locator('#card-hidden');
   await expect(hidden.locator('.thumb')).toHaveCount(3);
@@ -60,6 +62,7 @@ test('a preset cleans, downloads name-clean.ext and shows the cleaned report', a
   const result = await MD.analyze(Uint8Array.from(cleaned).buffer);
   expect(result.gps).toBeNull();
   expect(result.exif.fields.make).toBe('TestCam');
+  expect([result.iptc.fields.city, result.iptc.fields.title]).toEqual([null, 'Harbour at dusk']);
   const [a, b] = [await R.decode(files.jpeg), await R.decode(cleaned)];
   expect(b.data.equals(a.data)).toBe(true);
 

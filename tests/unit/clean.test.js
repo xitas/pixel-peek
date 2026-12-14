@@ -8,29 +8,31 @@ const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
 const I = require('../helpers/images.js');
 const R = require('../helpers/real.js');
-const { FILES } = require('../helpers/rich.js');
+const { FILES, RESOLUTION, DIGEST } = require('../helpers/rich.js');
 const MD = require('../helpers/load.js').metadata();
 const H = require('../../assets/js/hidden.js');
 const C = require('../../assets/js/clean/clean.js');
 
+const { J } = I;
 const analyze = (u8) => MD.analyze(Uint8Array.from(u8).buffer);
 const only = (...keys) => Object.fromEntries(C.ALL.map((k) => [k, keys.includes(k)]));
 const xmpHas = (r, pattern) => !!r.xmp && r.xmp.fields.some((f) => pattern.test(f.key));
+const iptcHas = (r, ...keys) => !!r.iptc && keys.some((k) => r.iptc.fields[k]);
 
 /** For each option: what must be gone after cleaning (an empty list means all gone). */
 const GONE = {
-  location: (r) => [r.gps && 'GPS', r.xmp && /GPSLatitude/.test(JSON.stringify(r.xmp)) && 'XMP GPS'].filter(Boolean),
+  location: (r) => [r.gps && 'GPS', r.xmp && /GPSLatitude/.test(JSON.stringify(r.xmp)) && 'XMP GPS', iptcHas(r, 'city', 'region', 'country', 'location') && 'IPTC places'].filter(Boolean),
   camera: (r) => {
     const f = r.exif ? r.exif.fields : {};
     return [f.make && 'make', f.model && 'model', f.bodySerialNumber && 'serial', f.shutterSpeed && 'settings', r.exif && r.exif.hasMakerNote && 'maker notes'].filter(Boolean);
   },
   dates: (r) => {
     const f = r.exif ? r.exif.fields : {};
-    return [f.dateTaken && 'date taken', f.dateModified && 'date modified', xmpHas(r, /^xmp:CreateDate$/) && 'XMP date', r.encoding.some(([k]) => k === 'Last modified (tIME)') && 'tIME', r.text.some((t) => t.key === 'Creation Time') && 'PNG date'].filter(Boolean);
+    return [f.dateTaken && 'date taken', f.dateModified && 'date modified', xmpHas(r, /^xmp:CreateDate$/) && 'XMP date', r.encoding.some(([k]) => k === 'Last modified (tIME)') && 'tIME', r.text.some((t) => t.key === 'Creation Time') && 'PNG date', iptcHas(r, 'dateCreated') && 'IPTC date'].filter(Boolean);
   },
   owner: (r) => {
     const f = r.exif ? r.exif.fields : {};
-    return [f.artist && 'artist', f.copyright && 'copyright', xmpHas(r, /^dc:(creator|rights)$/) && 'XMP creator', r.text.some((t) => t.key === 'Author') && 'PNG author'].filter(Boolean);
+    return [f.artist && 'artist', f.copyright && 'copyright', xmpHas(r, /^dc:(creator|rights)$/) && 'XMP creator', r.text.some((t) => t.key === 'Author') && 'PNG author', iptcHas(r, 'creator', 'credit', 'source', 'copyright') && 'IPTC creator'].filter(Boolean);
   },
   software: (r) => {
     const f = r.exif ? r.exif.fields : {};
@@ -39,7 +41,7 @@ const GONE = {
   thumbnails: (r) => [r.thumbnails.length && 'thumbnails', (r.multiPicture || []).length > 1 && 'extra images'].filter(Boolean),
   text: (r) => {
     const f = r.exif ? r.exif.fields : {};
-    return [r.text.some((t) => /comment|description/i.test(t.key)) && 'comments', f.description && 'EXIF description', f.userComment && 'user comment', xmpHas(r, /^dc:title$/) && 'XMP title'].filter(Boolean);
+    return [r.text.some((t) => /comment|description/i.test(t.key)) && 'comments', f.description && 'EXIF description', f.userComment && 'user comment', xmpHas(r, /^dc:title$/) && 'XMP title', iptcHas(r, 'title', 'caption', 'keywords', 'instructions') && 'IPTC text'].filter(Boolean);
   },
   xmp: (r) => [r.xmp && 'XMP'].filter(Boolean),
   unknown: (r, hidden) => hidden.unknown.map((u) => u.name),
@@ -124,7 +126,7 @@ describe('cleaning: presets', () => {
   it('turning the color profile and orientation off too leaves no metadata', async () => {
     const all = Object.fromEntries(C.ALL.map((k) => [k, true]));
     const { result } = await cleanAndCheck('jpeg', files.jpeg, all);
-    assert.deepEqual([result.exif, result.icc, result.xmp, result.text, result.thumbnails], [null, null, null, [], []]);
+    assert.deepEqual([result.exif, result.icc, result.xmp, result.iptc, result.text, result.thumbnails], [null, null, null, null, [], []]);
   });
 });
 
@@ -150,6 +152,67 @@ describe('cleaning: options and presets', () => {
     const cleaned = (await C.cleanFile(files.jpeg, only('text', 'xmp', 'unknown'))).bytes;
     assert.deepEqual([cleaned[second.offset], cleaned[second.offset + 1]], [0xff, 0xd8], 'the offset points at the second image');
     assert.equal(hidden.trailing.type, 'ZIP archive');
+  });
+});
+
+describe('cleaning: IPTC, field by field', () => {
+  const photoshopOf = (bytes) => {
+    const at = Buffer.from(bytes).indexOf('Photoshop 3.0\0');
+    return at < 0 ? null : bytes.subarray(at + 14, at - 2 + ((bytes[at - 2] << 8) | bytes[at - 1]));
+  };
+  const contains = (bytes, part) => Buffer.from(bytes).indexOf(Buffer.from(part)) >= 0;
+
+  it('removes only the chosen fields, keeps the other resources and drops the digest', async () => {
+    for (const name of ['jpeg', 'png']) {
+      const { bytes, removed, result } = await cleanAndCheck(name, files[name], only('location'));
+      const f = result.iptc.fields;
+      assert.deepEqual([f.city, f.region, f.country, f.location], [null, null, null, null], name);
+      assert.deepEqual([f.title, f.creator, f.dateCreated, f.keywords], ['Harbour at dusk', ['Ann Example'], '2024-05-06 19:30:00 +01:00', ['boats', 'harbour', 'evening']], name);
+      for (const field of ['City', 'Province/State', 'Country', 'Sub-location', 'Country Code']) assert.ok(removed.includes(`IPTC: ${field}`), `${name}: ${field}`);
+      assert.ok(removed.includes('Photoshop IPTC digest (16 bytes)'), name);
+      if (name === 'jpeg') {
+        const ps = photoshopOf(bytes);
+        assert.ok(contains(ps, RESOLUTION), 'the resolution resource is kept byte for byte');
+        assert.ok(!contains(ps, DIGEST), 'the digest no longer matches, so it goes');
+        assert.equal(result.thumbnails.filter((t) => t.source === 'Photoshop').length, 1, 'the Photoshop thumbnail stays');
+      }
+    }
+  });
+
+  it('lists repeated fields once, and keeps the digest when the IPTC is unchanged', async () => {
+    const { removed } = await cleanAndCheck('jpeg', files.jpeg, only('text'));
+    assert.ok(removed.includes('IPTC: Keywords ×3'));
+    assert.ok(removed.includes('IPTC: Urgency'), 'other editorial fields go with the text');
+    const thumbs = await cleanAndCheck('jpeg', files.jpeg, only('thumbnails'));
+    assert.ok(thumbs.removed.includes(`Photoshop thumbnail (${28 + (await analyze(files.jpeg)).thumbnails.find((t) => t.source === 'Photoshop').bytes.length} bytes)`));
+    assert.ok(contains(photoshopOf(thumbs.bytes), DIGEST), 'the IPTC is unchanged, so its digest still matches');
+    assert.equal(thumbs.result.iptc.count, I.IPTC_FIELDS.length);
+  });
+
+  it('drops an IPTC block with nothing left, and Photoshop data with no resource left', async () => {
+    const main = R.u8(await R.encode.jpeg());
+    const file = I.injectJpeg(main, [J.photoshop({ iptc: I.iim([[2, 0, [0, 4]], [2, 80, 'Ann']]) })]);
+    const { bytes, removed, result } = await cleanAndCheck('jpeg', file, only('owner'));
+    assert.deepEqual(removed, ['IPTC: By-line (creator)', 'Photoshop data, now empty (46 bytes)']);
+    assert.equal(result.iptc, null);
+    assert.equal(photoshopOf(bytes), null);
+    const kept = await cleanAndCheck('jpeg', I.injectJpeg(main, [J.photoshop({ iptc: I.iim([[2, 0, [0, 4]], [2, 80, 'Ann']]), extra: [RESOLUTION] })]), only('owner'));
+    assert.equal(kept.result.iptc, null);
+    assert.deepEqual(photoshopOf(kept.bytes), RESOLUTION);
+  });
+
+  it('removes damaged Photoshop data whole, with a note, and leaves it when nothing personal is chosen', async () => {
+    const main = R.u8(await R.encode.jpeg());
+    const damaged = I.injectJpeg(main, [I.jpegSeg(0xed, I.concat('Photoshop 3.0\0', I.psResource(0x0404, I.concat(I.iim([[2, 80, 'Ann']]), 'junk'))))]);
+    const { removed, result } = await cleanAndCheck('jpeg', damaged, only('owner'));
+    assert.deepEqual(removed, [`Photoshop data, removed whole as it is damaged (42 bytes)`]);
+    assert.equal(result.iptc, null);
+    const untouched = await C.cleanFile(I.concat(damaged, 'trailing'), only('trailing'));
+    assert.ok(contains(untouched.bytes, 'junk'));
+    const png = R.u8(await R.encode.png());
+    const pngDamaged = I.concat(png.subarray(0, 33), I.P.rawProfile('iptc', I.concat(I.iim([[2, 80, 'Ann']]), 'junk')), png.subarray(33));
+    const cleaned = await cleanAndCheck('png', pngDamaged, only('owner'));
+    assert.match(cleaned.removed[0], /^Raw profile type iptc, removed whole as it is damaged \(\d+ bytes\)$/);
   });
 });
 

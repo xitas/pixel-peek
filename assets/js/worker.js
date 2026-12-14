@@ -24,7 +24,8 @@
     'PixelPeekBytes', 'PixelPeekTiff', 'PixelPeekExif', 'PixelPeekIcc', 'PixelPeekXmp', 'PixelPeekIptc',
     'PixelPeekJpeg', 'PixelPeekPng', 'PixelPeekGif', 'PixelPeekWebp', 'PixelPeekTiffFile', 'PixelPeekMetadata',
     'PixelPeekReader', 'PixelPeekPixels', 'PixelPeekHidden', 'PixelPeekCleanExif', 'PixelPeekCleanXmp',
-    'PixelPeekCleanJpeg', 'PixelPeekCleanPng', 'PixelPeekCleanWebp', 'PixelPeekCleanGif', 'PixelPeekClean',
+    'PixelPeekCleanIptc', 'PixelPeekCleanJpeg', 'PixelPeekCleanPng', 'PixelPeekCleanWebp', 'PixelPeekCleanGif',
+    'PixelPeekClean',
   ];
   const START_TIMEOUT = 5000;
 

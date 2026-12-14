@@ -90,3 +90,64 @@ describe('XMP editor', () => {
     assert.deepEqual(Object.keys(CX.PROPERTIES), ['location', 'camera', 'dates', 'owner', 'software', 'text', 'thumbnails']);
   });
 });
+
+describe('IPTC editor', () => {
+  const CI = require('../../assets/js/clean/iptc.js');
+  const X = require('../../assets/js/iptc.js');
+  const fieldsOf = (bytes) => X.readDatasets(bytes).datasets.map(X.idOf);
+  const opts = (...keys) => Object.fromEntries(keys.map((k) => [k, true]));
+
+  it('removes each option\'s fields and copies the rest byte for byte', () => {
+    const block = I.iim(I.IPTC_FIELDS);
+    const groups = {
+      location: ['2:90', '2:95', '2:101', '2:92', '2:100'], owner: ['2:80', '2:110', '2:115', '2:116', '2:118'], dates: ['2:55', '2:60'],
+      software: ['2:65', '2:70'], text: ['2:5', '2:120', '2:25', '2:40', '2:105', '2:10'],
+    };
+    for (const [option, ids] of Object.entries(groups)) {
+      const { bytes, removed, damaged } = CI.removeFields(block, opts(option));
+      assert.equal(damaged, null);
+      assert.deepEqual(fieldsOf(bytes), fieldsOf(block).filter((id) => !ids.includes(id)), option);
+      assert.ok(removed.length > 0, option);
+      const kept = X.readDatasets(bytes).datasets;
+      for (const d of kept) assert.ok(Buffer.from(block).includes(Buffer.from(bytes.subarray(d.start, d.end))), `${option}: kept fields are unchanged`);
+    }
+    assert.equal(CI.removeFields(block, opts('camera', 'colorProfile')).bytes, block, 'nothing to remove: the same block');
+    assert.equal(CI.removeFields(I.iim(I.IPTC_FIELDS, { utf8: true }), opts('location', 'owner', 'dates', 'software', 'text')).bytes, null, 'only structure left');
+    assert.deepEqual(CI.removeFields(I.concat(block, 'junk'), opts('text')), { bytes: null, removed: [], damaged: 'unexpected data between fields' });
+    assert.equal(CI.optionOf('1:20'), null, 'envelope fields stay');
+    assert.equal(CI.optionOf('2:0'), null);
+    assert.equal(CI.optionOf('2:135'), 'text');
+  });
+
+  it('keeps extended datasets intact and counts repeats', () => {
+    const block = I.iim([[2, 120, 'c'.repeat(0x9000)], [2, 25, 'a'], [2, 25, 'b'], [2, 90, 'Porto']]);
+    const { bytes, removed } = CI.removeFields(block, opts('location'));
+    assert.deepEqual(removed, ['City']);
+    assert.equal(X.parseIptc(bytes).fields.caption.length > 20000, true);
+    assert.deepEqual(CI.removeFields(block, opts('text')).removed, ['Caption/Abstract', 'Keywords ×2']);
+  });
+
+  it('rebuilds Photoshop resources: names, padding, digest, thumbnail, flags and XMP', () => {
+    const xmp = I.utf8(I.xmp({ creator: 'Ann', rights: 'CC0' }));
+    const data = I.concat(
+      I.psResource(0x03ed, [1, 2, 3], 'Res'), I.psResource(0x0404, I.iim([[2, 90, 'Porto'], [2, 5, 'T']]), 'IPTC'), I.psResource(0x0425, new Uint8Array(16)),
+      I.psResource(0x040a, [1]), I.psResource(0x040b, 'http://x'), I.psResource(0x0424, xmp),
+    );
+    const out = CI.cleanPhotoshop(data, opts('location'));
+    const ids = (bytes) => X.readResources(bytes).resources.map((r) => r.id);
+    assert.deepEqual(ids(out.bytes), [0x03ed, 0x0404, 0x040a, 0x040b, 0x0424]);
+    assert.deepEqual(out.removed, ['IPTC: City', 'Photoshop IPTC digest (16 bytes)']);
+    assert.equal(X.readResources(out.bytes).damaged, null);
+    assert.equal(X.parseIptc(X.iptcInResources(out.bytes)).fields.title, 'T');
+    assert.deepEqual(out.bytes.subarray(0, 16), data.subarray(0, 16), 'the named resource is copied as it is');
+
+    const owner = CI.cleanPhotoshop(data, opts('owner'));
+    assert.deepEqual(ids(owner.bytes), [0x03ed, 0x0404, 0x0425, 0x0424], 'the IPTC is unchanged: its digest stays');
+    assert.deepEqual(owner.removed, ['Photoshop copyright flag (1 byte)', 'Photoshop URL (8 bytes)', 'XMP: dc:creator', 'XMP: dc:rights']);
+    assert.deepEqual(CI.cleanPhotoshop(data, opts('xmp')).removed, ['Photoshop XMP (' + xmp.length + ' bytes)']);
+    assert.equal(CI.cleanPhotoshop(data, opts('camera')).bytes, data, 'nothing to remove: the same data');
+    assert.deepEqual(CI.cleanPhotoshop(I.concat(data, 'junk!'), opts('owner')), { bytes: null, removed: [], damaged: 'unexpected data between resources' });
+    assert.equal(CI.cleanPhotoshop(I.psResource(0x0404, I.concat(I.iim([[2, 5, 'T']]), 'x')), opts('text')).damaged, 'IPTC: unexpected data between fields');
+    assert.deepEqual(CI.cleanPhotoshop(I.psResource(0x0404, I.iim([[2, 5, 'T']])), opts('text')), { bytes: null, removed: ['IPTC: Object Name (title)'], damaged: null });
+  });
+});

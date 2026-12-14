@@ -20,7 +20,7 @@
 
   /** The checkboxes, in order. `on` is the default. */
   const OPTIONS = [
-    { key: 'location', label: 'Location', on: true, hint: 'GPS position, and place names in XMP' },
+    { key: 'location', label: 'Location', on: true, hint: 'GPS position, and place names in XMP and IPTC' },
     { key: 'camera', label: 'Camera and serial numbers', on: true, hint: 'Make, model, lens, serial numbers, capture settings and maker notes' },
     { key: 'dates', label: 'Dates', on: true, hint: 'When it was taken, digitized and changed' },
     { key: 'owner', label: 'Owner, author and copyright', on: true, hint: 'Names of the owner, artist, author and rights holder' },
