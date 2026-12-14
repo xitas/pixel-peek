@@ -335,7 +335,8 @@
     shown.push(h('li', { class: 'saved', text: `${formatBytes(Math.max(0, saved))} smaller (${saved.toLocaleString('en-US')} bytes saved)` }));
     els.removedList.replaceChildren(...shown);
     els.cleanFindings.replaceChildren(...findingItems(report.findings));
-    els.cleanNote.textContent = `${countsLine(report)} ${DISCLAIMER}`;
+    const counts = countsLine(report);
+    els.cleanNote.textContent = `${counts}${counts.endsWith('.') ? '' : '.'} ${DISCLAIMER}`;
     els.cleanResult.hidden = false;
   }
 
