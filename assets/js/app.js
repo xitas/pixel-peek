@@ -364,7 +364,7 @@
     state.checks = {};
     state.cleaned = null;
     releaseThumbnails();
-    state.thumbUrls = result.thumbnails.map((t) => URL.createObjectURL(new Blob([t.bytes], { type: 'image/jpeg' })));
+    state.thumbUrls = result.thumbnails.map((t) => URL.createObjectURL(new Blob([t.bytes], { type: t.mime || 'image/jpeg' })));
     Render.renderPrivacy(Privacy.privacyReport(result));
     els.hiddenData.replaceChildren();
     els.cleanResult.hidden = true;

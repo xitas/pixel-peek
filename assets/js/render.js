@@ -266,10 +266,13 @@
           result.thumbnails.map((t, i) => {
             const v = verdicts[i];
             const verdict = !v || v.same === null ? 'Could not be compared with the image' : v.same ? 'Shows the same picture as the image' : 'Shows a different picture';
+            const img = h('img', { src: thumbUrls[i], alt: `${t.source} thumbnail embedded in the file`, width: 160 });
+            // HEIC thumbnails, for one, show only where the browser can decode them.
+            img.addEventListener('error', () => img.replaceWith(h('p', { class: 'thumb-missing', text: "This browser can't show it" })), { once: true });
             return h(
               'li',
               { class: `thumb${v && v.same === false ? ' thumb-differs' : ''}` },
-              h('img', { src: thumbUrls[i], alt: `${t.source} thumbnail embedded in the file`, width: 160 }),
+              img,
               h('p', { class: 'thumb-label' }, v && v.same === false && h('span', { class: 'level-icon', icon: 'high' }), h('span', { text: `${t.source} thumbnail, ${sizeOf(t.bytes.length)}` })),
               h('p', { class: 'thumb-verdict', text: verdict }),
             );

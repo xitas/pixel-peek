@@ -3,8 +3,8 @@
  *
  * Looks through the whole file for data that metadata viewers usually miss:
  *   - data after the end of the image (after JPEG's end marker and any
- *     multi-picture images, PNG's IEND, the end of WebP's RIFF data or GIF's
- *     trailer), with its size and its type, told by its first bytes only:
+ *     multi-picture images, PNG's IEND, the end of WebP's RIFF data, GIF's
+ *     trailer or the last HEIF box), with its size and its type, told by its first bytes only:
  *     it is never opened or run
  *   - segments and chunks the app doesn't recognize, with their sizes
  * The first result comes from the parts reader.js reads; this needs the whole
@@ -31,6 +31,8 @@
   ]);
   const WEBP_KNOWN = new Set(['VP8 ', 'VP8L', 'VP8X', 'ALPH', 'ANIM', 'ANMF', 'ICCP', 'EXIF', 'XMP ']);
   const GIF_APPS = new Set(['NETSCAPE2.0', 'ANIMEXTS1.0', 'XMP DataXMP', 'ICCRGBG1012']);
+  // Top-level boxes of HEIF files (and the image sequences in them).
+  const HEIF_KNOWN = new Set(['ftyp', 'meta', 'mdat', 'moov', 'free', 'skip', 'wide', 'pdin', 'styp', 'sidx', 'ssix', 'moof', 'mfra', 'prft', 'emsg', 'meco', 'etyp', 'otyp']);
 
   /** What data is, from its first bytes. */
   function sniff(bytes) {
@@ -237,7 +239,32 @@
     return { end: null };
   }
 
-  const SCANNERS = { jpeg: scanJpeg, png: scanPng, webp: scanWebp, gif: scanGif };
+  /**
+   * HEIC and AVIF: box by box. What doesn't start like a box (a size and a
+   * printable type) is data after the end; a box past the end of the file is damage.
+   */
+  async function scanHeif(src, unknown) {
+    let off = 0;
+    for (let steps = 0; steps < MAX_STEPS; steps++) {
+      if (off + 8 > src.size) return { end: off };
+      const head = await bytesAt(src, off, 16);
+      const type = ascii(head, 4, 4);
+      if (!/^[\x20-\x7e]{4}$/.test(type)) return { end: off };
+      let size = ((head[0] << 24) | (head[1] << 16) | (head[2] << 8) | head[3]) >>> 0;
+      if (size === 1) {
+        if (head.length < 16) return { end: null };
+        size = (((head[8] << 24) | (head[9] << 16) | (head[10] << 8) | head[11]) >>> 0) * 2 ** 32 + (((head[12] << 24) | (head[13] << 16) | (head[14] << 8) | head[15]) >>> 0);
+      } else if (size === 0) {
+        size = src.size - off;
+      }
+      if (size < 8 || off + size > src.size) return { end: null };
+      if (!HEIF_KNOWN.has(type)) unknown.add(`${type.replace(/[^\x21-\x7e]/g, ' ').trim() || '(unnamed)'} box`, size);
+      off += size;
+    }
+    return { end: null };
+  }
+
+  const SCANNERS = { jpeg: scanJpeg, png: scanPng, webp: scanWebp, gif: scanGif, heic: scanHeif, avif: scanHeif };
 
   /**
    * Look through a whole Blob or File.
@@ -259,7 +286,7 @@
   }
 
   const api = {
-    PNG_KNOWN, WEBP_KNOWN, GIF_APPS, sniff, appSegment, scanHidden,
+    PNG_KNOWN, WEBP_KNOWN, GIF_APPS, HEIF_KNOWN, sniff, appSegment, scanHidden,
   };
 
   // A worker can't load script files from file://, so it is built from this source (see worker.js).

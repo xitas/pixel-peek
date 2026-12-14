@@ -160,7 +160,7 @@
     const main = await blobSignature(scope, file);
     const out = [];
     for (const t of thumbnails) {
-      const thumb = await blobSignature(scope, new scope.Blob([t.bytes], { type: 'image/jpeg' }));
+      const thumb = await blobSignature(scope, new scope.Blob([t.bytes], { type: t.mime || 'image/jpeg' }));
       out.push(main && thumb ? { source: t.source, ...compareSignatures(main, thumb) } : { source: t.source, same: null, score: null });
     }
     return out;
