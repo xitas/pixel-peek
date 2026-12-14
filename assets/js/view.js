@@ -13,6 +13,7 @@
   'use strict';
 
   const { fmtInt } = global.PixelPeekBytes || require('./bytes.js');
+  const { FIELDS: IPTC_FIELDS } = global.PixelPeekIptc || require('./iptc.js');
 
   /* ------------------------------------------------------------------ *
    * Limits for accepted files
@@ -259,7 +260,15 @@
         ].filter((r) => r.key === 'coordinates' || hasValue(r.value))
       : null;
 
-    return { pasted, w, h: hgt, pixelCount, basic, additional, analysis, camera, hasCamera, exifRows, exifVisible, gps };
+    // Repeated fields (keywords, creators) are listed on one row.
+    const iptc = result.iptc
+      ? IPTC_FIELDS.map((f) => {
+          const v = result.iptc.fields[f.key];
+          return { key: f.key, label: f.label, value: Array.isArray(v) ? v.join(', ') : v, mono: false };
+        }).filter((r) => hasValue(r.value))
+      : null;
+
+    return { pasted, w, h: hgt, pixelCount, basic, additional, analysis, camera, hasCamera, exifRows, exifVisible, gps, iptc };
   }
 
   /** A scaled-down sample can miss single pixels, so only a full check or the format itself proves opacity. */
@@ -309,6 +318,7 @@
       tiff: result.exif && !hasExif(result) ? rowsToObject(model.exifRows.filter((r) => hasValue(r.value))) : null,
       gps: result.gps,
       xmp: result.xmp && result.xmp.fields.length ? Object.fromEntries(result.xmp.fields.map((f) => [f.key, f.value])) : null,
+      iptc: result.iptc ? { characterSet: result.iptc.charset, ...result.iptc.fields } : null,
       embeddedText: result.text.length ? result.text : null,
       rawTags: result.exif
         ? Object.fromEntries(result.exif.groups.map((g) => [g.name, Object.fromEntries(g.tags.map((t) => [`${t.name} (${t.id})`, t.value]))]))
@@ -362,6 +372,7 @@
     else items.push({ status: 'none', label: 'GPS location', detail: 'Not present' });
     items.push(result.icc ? { status: 'ok', label: 'Color profile', detail: result.icc.description || 'Embedded' } : { status: 'none', label: 'Color profile', detail: 'None embedded' });
     items.push(result.xmp ? { status: 'ok', label: 'XMP packet', detail: plural(result.xmp.fields.length, 'recognized field') } : { status: 'none', label: 'XMP packet', detail: 'Not present' });
+    if (result.iptc) items.push({ status: 'ok', label: 'IPTC data', detail: plural(model.iptc.length, 'common field') });
     if (result.text.length) items.push({ status: 'ok', label: 'Embedded text', detail: plural(result.text.length, 'entry', 'entries') });
     if (result.animation) items.push({ status: 'ok', label: 'Animation', detail: plural(result.animation.frames, 'frame') });
 

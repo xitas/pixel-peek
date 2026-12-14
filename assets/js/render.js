@@ -485,6 +485,20 @@
       );
     }
 
+    if (result.iptc) {
+      cards.push(
+        card({
+          id: 'card-iptc',
+          title: 'IPTC metadata',
+          icon: 'tag',
+          subtitle: `Common fields · ${result.iptc.charset} text`,
+          children: model.iptc.length
+            ? kvList(model.iptc)
+            : emptyState('No common fields found', 'IPTC data is present, but it holds none of the common fields PixelPeek shows (title, caption, keywords, creator, places, date…).'),
+        }),
+      );
+    }
+
     if (result.text.length) {
       cards.push(
         card({

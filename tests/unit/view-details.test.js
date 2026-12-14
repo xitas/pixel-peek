@@ -212,3 +212,27 @@ describe('view.js: model variants', () => {
     assert.deepEqual(said({ wholeImage: false }, await analyze(I.jpeg()))[0], 'No – fully opaque');
   });
 });
+
+describe('view.js: IPTC', () => {
+  it('lists the common fields with plain labels, repeats on one row', async () => {
+    const { model, summary, json } = await build(I.jpeg([J.photoshop({ iptc: I.iim(I.IPTC_FIELDS) }), J.sof()]), 'a.jpg');
+    assert.deepEqual(model.iptc.map((r) => [r.label, r.value]), [
+      ['Title', 'Harbour at dusk'], ['Caption', 'Boats in the old harbour'], ['Keywords', 'boats, harbour, evening'], ['Creator', 'Ann Example'],
+      ['Credit', 'Example Agency'], ['Source', 'Example Archive'], ['Copyright', '(c) 2024 Ann Example'], ['City', 'Porto'], ['Region', 'Norte'],
+      ['Country', 'Portugal'], ['Location', 'Ribeira'], ['Date created', '2024-05-06 19:30:00 +01:00'], ['Instructions', 'Not for sale'],
+    ]);
+    assert.deepEqual(summary.items.find((i) => i.label === 'IPTC data'), { status: 'ok', label: 'IPTC data', detail: '13 common fields' });
+    assert.equal(json.iptc.characterSet, 'Latin-1');
+    assert.deepEqual(json.iptc.keywords, ['boats', 'harbour', 'evening']);
+    assert.deepEqual([json.iptc.title, json.iptc.creator, json.iptc.dateCreated], ['Harbour at dusk', ['Ann Example'], '2024-05-06 19:30:00 +01:00']);
+  });
+
+  it('has no IPTC rows, item or export without IPTC, and empty rows for unknown fields only', async () => {
+    const none = await build(I.jpeg([J.sof()]), 'a.jpg');
+    assert.deepEqual([none.model.iptc, none.json.iptc, none.summary.items.some((i) => i.label === 'IPTC data')], [null, null, false]);
+    const other = await build(I.jpeg([J.photoshop({ iptc: I.iim([[2, 0, [0, 4]], [2, 10, '5']]) }), J.sof()]), 'a.jpg');
+    assert.deepEqual(other.model.iptc, []);
+    assert.equal(other.summary.items.find((i) => i.label === 'IPTC data').detail, '0 common fields');
+    assert.equal(other.json.iptc.title, null);
+  });
+});
