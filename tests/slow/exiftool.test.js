@@ -79,16 +79,19 @@ describe('exiftool comparison', { skip: tool || process.env.CI ? false : 'exifto
       const out = spawnSync(cmd, [...pre, '-j', '-n', '-G', '-charset', 'utf8', '-ImageWidth', '-ImageHeight', '-EXIF:Make', '-EXIF:Model', '-EXIF:Orientation',
         '-EXIF:DateTimeOriginal', '-EXIF:ISO', '-EXIF:Software', '-EXIF:Artist', '-EXIF:Copyright', '-EXIF:ImageDescription', '-EXIF:LensMake', '-EXIF:LensModel', '-EXIF:SerialNumber', '-Composite:GPSLatitude', '-Composite:GPSLongitude', '-ICC_Profile:ProfileDescription', '-XMP:CreatorTool',
         ...IPTC_TAGS.map(([, tag]) => `-IPTC:${tag}`), '-IPTC:TimeCreated', '-QuickTime:MajorBrand', dir], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-      // Tags exiftool lists once per item: all of their values.
-      const every = spawnSync(cmd, [...pre, '-a', '-n', '-args', '-QuickTime:ImageSpatialExtent', '-QuickTime:Rotation', '-ext', 'heic', '-ext', 'avif', dir], { encoding: 'utf8' });
+      // Tags exiftool lists once per item: all of their values, one HEIF file at a time
+      // (with several files, -args output has no file names to tell them apart).
       const perFile = {};
-      let current = null;
-      for (const line of every.stdout.split(/\r?\n/)) {
-        const m = /^-(\w+)=(.*)$/.exec(line);
-        if (!m) continue;
-        if (m[1] === 'SourceFile') current = perFile[path.basename(m[2])] = { ImageSpatialExtent: [], Rotation: [] };
-        else if (current && current[m[1]]) current[m[1]].push(m[2].replace(/x/, ' '));
+      for (const name of Object.keys(ours).filter((n) => /\.(heic|avif)$/.test(n))) {
+        const every = spawnSync(cmd, [...pre, '-a', '-n', '-args', '-ImageSpatialExtent', '-Rotation', path.join(dir, name)], { encoding: 'utf8' });
+        const values = { ImageSpatialExtent: [], Rotation: [] };
+        for (const line of every.stdout.split(/\r?\n/)) {
+          const m = /^-(?:[\w-]+:)?(\w+)=(.*)$/.exec(line);
+          if (m && values[m[1]]) values[m[1]].push(m[2].replace(/x/, ' ').trim());
+        }
+        perFile[name] = values;
       }
+      t.diagnostic(`exiftool per-item values: ${JSON.stringify(perFile)}`);
       const theirs = JSON.parse(out.stdout);
       let compared = 0;
       const onlyOurs = [];
