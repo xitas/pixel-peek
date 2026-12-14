@@ -10,6 +10,8 @@ const assert = require('node:assert/strict');
 const I = require('../helpers/images.js');
 const { corpus } = require('../helpers/corpus.js');
 const { limitedWorker } = require('../helpers/limited-worker.js');
+const HF = require('../helpers/heif.js');
+const R = require('../helpers/real.js');
 
 const { T, J, P, W } = I;
 const MUTATIONS_PER_SEED = 400;
@@ -20,7 +22,9 @@ describe('fuzz: damaged files', () => {
     const worker = limitedWorker({ timeoutMs: 3000 });
     const failures = [];
     let total = 0;
-    for (const seed of corpus().filter((f) => f.data.length)) {
+    // A real AVIF too: its boxes are as an encoder writes them.
+    const avif = { name: 'avif-sharp.avif', data: R.u8(await R.encode.avif(24, 16, { alpha: true, exif: { IFD0: { Make: 'SharpCam' } }, xmp: I.xmp() })) };
+    for (const seed of [...corpus().filter((f) => f.data.length), avif]) {
       for (let s = 1; s <= MUTATIONS_PER_SEED && failures.length <= 10; s++) {
         let data = I.mutate(seed.data, s * 104729 + seed.data.length);
         if (s % 5 === 0) data = I.mutate(data, s);
@@ -60,6 +64,28 @@ const CRAFTED = [
   ['3 million alternating chunks', () => pngWith([repeat(I.concat(I.pngChunk('aaAa'), I.pngChunk('bbBb')), 1500000)]), 200],
   ['a 4 MB PNG keyword', () => pngWith([P.text('k'.repeat(4 * MB), 'v')]), 200],
   ['a 4 MB ICC description', () => W.riff([W.chunk('ICCP', I.icc({ description: 'd'.repeat(4 * MB), v4: false })), W.vp8(4, 4)]), 200],
+  ['a million IPTC keywords', () => I.tiff({ ifd0: [{ tag: 0x83bb, type: T.UNDEFINED, value: repeat(I.iim([[2, 25, 'k']]), 1000000) }] }), 200],
+  ['5,000 Photoshop resources', () => I.jpeg([I.jpegSeg(0xed, I.concat('Photoshop 3.0\0', repeat(I.psResource(0x0404, []), 5000)))]), 200],
+  ['IPTC with a 32 MB extended field', () => I.tiff({ ifd0: [{ tag: 0x83bb, type: T.UNDEFINED, value: I.concat([0x1c, 2, 120, 0x80, 4], I.be32(32 * MB), new Uint8Array(8 * MB).fill(65)) }] }), 300],
+  ['HEIF of a million boxes', () => I.concat(HF.box('ftyp', 'heic', I.be32(0), 'mif1'), repeat(I.concat(I.be32(8), 'free'), 1000000)), 200],
+  ['HEIF with 4,096 items of 256 pieces', () => HF.heif({
+    ilocVersion: 2, infeVersion: 3,
+    items: Array.from({ length: 4096 }, (_, i) => ({ id: i + 1, type: i ? 'Exif' : 'hvc1', data: new Uint8Array(256), pieces: 256 })),
+  }), 300],
+  ['HEIF with 4,096 images that all refer to each other', () => HF.heif({
+    items: Array.from({ length: 4096 }, (_, i) => ({ id: i + 1, type: 'hvc1', data: new Uint8Array(1), props: [HF.prop.ispe(1, 1)] })),
+    refs: Array.from({ length: 3 }, (_, i) => ({ type: ['thmb', 'auxl', 'dimg'][i], from: i + 2, to: Array.from({ length: 4000 }, (_, j) => j + 1) }))
+      .concat(Array.from({ length: 4000 }, (_, i) => ({ type: 'cdsc', from: i + 1, to: [1] }))),
+  }), 200],
+  ['HEIF items made of 256 pieces of 256 pieces', () => HF.heif({
+    items: [
+      { id: 1, type: 'hvc1', data: new Uint8Array(4) },
+      { id: 2, type: 'Exif', method: 2, extents: Array.from({ length: 256 }, () => ({ index: 1, offset: 0, length: 0 })) },
+      { id: 3, type: 'mime', method: 2, extents: Array.from({ length: 256 }, () => ({ index: 1, offset: 0, length: 0 })) },
+      { id: 4, type: 'mime', data: new Uint8Array(4096), pieces: 256 },
+    ],
+    refs: [{ type: 'iloc', from: 2, to: [3] }, { type: 'iloc', from: 3, to: [4] }],
+  }), 200],
 ];
 
 describe('crafted files', () => {
