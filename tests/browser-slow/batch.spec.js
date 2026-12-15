@@ -50,8 +50,9 @@ test('reads, cleans and exports 200 files, and leaves out the 201st', async ({ p
   expect(bad).toBeNull();
   expect(entries).toHaveLength(200);
   expect(entries.filter((e) => /^photo-\d{3}-clean\.(png|jpg)$/.test(e.name))).toHaveLength(200);
-  await expect(page.locator('#batch-clean-status')).toHaveText('Downloaded pixelpeek-cleaned.zip: 200 cleaned files.');
+  await expect(page.locator('#clean-status')).toHaveText('Downloaded pixelpeek-cleaned.zip: 200 cleaned files.');
 
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
   const [csv] = await Promise.all([page.waitForEvent('download'), page.click('#batch-csv-btn')]);
   expect(fs.readFileSync(/** @type {string} */ (await csv.path()), 'utf8').trim().split('\r\n')).toHaveLength(201);
 });
