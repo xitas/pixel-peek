@@ -84,7 +84,7 @@
         </ul>
         <p class="dropzone-limit">Up to 100 MB · TIFF and HEIC previews depend on browser support</p>
         <input type="file" id="file-input" class="visually-hidden" tabindex="-1" aria-hidden="true"
-               accept=".jpg,.jpeg,.jpe,.jfif,.png,.apng,.webp,.gif,.tif,.tiff,.heic,.heif,.hif,.avif,image/jpeg,image/png,image/webp,image/gif,image/tiff,image/heic,image/heif,image/avif">
+               multiple accept=".jpg,.jpeg,.jpe,.jfif,.png,.apng,.webp,.gif,.tif,.tiff,.heic,.heif,.hif,.avif,image/jpeg,image/png,image/webp,image/gif,image/tiff,image/heic,image/heif,image/avif">
       </div>
     </section>
 
@@ -114,6 +114,90 @@
     </section>
 
     <!-- ============ Results ============ -->
+    <!-- ============ Several files: the list, compare, clean all, export ============ -->
+    <section id="batch" class="batch" aria-labelledby="batch-title" hidden>
+      <div class="results-toolbar">
+        <div class="results-heading">
+          <p class="eyebrow">Several files · processed locally</p>
+          <h2 id="batch-title" tabindex="-1"></h2>
+        </div>
+        <div class="toolbar-actions">
+          <button type="button" id="batch-add-btn" class="btn btn-primary">Choose other files</button>
+          <button type="button" id="batch-clear-btn" class="btn">Remove all</button>
+        </div>
+      </div>
+      <p class="batch-limit" id="batch-limit" role="status" hidden></p>
+
+      <div class="batch-progress" id="batch-progress" hidden>
+        <p class="batch-progress-text" id="batch-progress-text" role="status" aria-live="polite"></p>
+        <progress id="batch-progress-bar" max="100" value="0" aria-labelledby="batch-progress-text"></progress>
+        <button type="button" class="btn" id="batch-cancel-btn">Cancel</button>
+      </div>
+
+      <div class="batch-toolbar" role="group" aria-label="Several files">
+        <button type="button" class="btn" id="compare-btn" disabled>Compare selected</button>
+        <button type="button" class="btn" id="batch-json-btn" disabled>Download all as JSON</button>
+        <button type="button" class="btn" id="batch-csv-btn" disabled>Download CSV summary</button>
+      </div>
+      <p class="batch-hint" id="batch-hint">Select two or more files to compare them.</p>
+
+      <div class="batch-table-wrap">
+        <table class="batch-list" id="batch-list">
+          <caption class="visually-hidden">The files, with their highest privacy level and key details</caption>
+          <thead>
+            <tr>
+              <th scope="col"><span class="visually-hidden">Select</span></th>
+              <th scope="col"><span class="visually-hidden">Thumbnail</span></th>
+              <th scope="col">File</th>
+              <th scope="col">Format</th>
+              <th scope="col">Size</th>
+              <th scope="col">Privacy</th>
+              <th scope="col">Date taken</th>
+              <th scope="col">Camera</th>
+              <th scope="col">Location</th>
+            </tr>
+          </thead>
+          <tbody id="batch-rows"></tbody>
+        </table>
+      </div>
+
+      <article class="card compare-card" id="compare" aria-labelledby="compare-title" hidden>
+        <header class="card-header">
+          <div class="card-heading">
+            <h3 id="compare-title" tabindex="-1">Compare</h3>
+            <p class="card-subtitle" id="compare-summary"></p>
+          </div>
+          <button type="button" class="btn btn-sm" id="compare-close-btn">Close</button>
+        </header>
+        <label class="option compare-only"><input type="checkbox" id="compare-only-diff"> <span class="option-label">Show only differences</span></label>
+        <div class="compare-scroll" tabindex="0" aria-label="Fields side by side">
+          <table class="compare-table" id="compare-table"></table>
+        </div>
+      </article>
+
+      <article class="card remove-card batch-clean" id="batch-clean" aria-labelledby="batch-clean-title">
+        <header class="card-header">
+          <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></span>
+          <div class="card-heading">
+            <h3 id="batch-clean-title" tabindex="-1">Remove metadata from every file</h3>
+            <p class="card-subtitle">Cleaned files are saved together in one ZIP. TIFF, HEIC, AVIF and damaged files are skipped.</p>
+          </div>
+        </header>
+        <div class="remove-body">
+          <div class="presets" role="group" aria-label="Presets for every file" id="batch-presets"></div>
+          <fieldset class="remove-options" id="batch-remove-options">
+            <legend>What to remove</legend>
+          </fieldset>
+          <button type="button" class="btn btn-primary" id="batch-clean-btn" disabled>Remove and download ZIP</button>
+          <p class="clean-status" id="batch-clean-status" role="status"></p>
+          <div class="batch-skipped" id="batch-skipped" hidden>
+            <h4 class="subsection-title">Skipped</h4>
+            <ul class="removed-list" id="batch-skipped-list"></ul>
+          </div>
+        </div>
+      </article>
+    </section>
+
     <section id="results" class="results" aria-labelledby="results-title" aria-busy="false" hidden>
       <div class="results-toolbar">
         <div class="results-heading">
@@ -121,6 +205,7 @@
           <h2 id="results-title" tabindex="-1"></h2>
         </div>
         <div class="toolbar-actions">
+          <button type="button" id="back-to-list-btn" class="btn" hidden>Back to the list</button>
           <button type="button" id="replace-btn" class="btn btn-primary">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4"/><path d="M7.5 8.5L12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
             Upload another
@@ -298,7 +383,8 @@
          31. worker.js            PixelPeekWorker    runs parsing and pixel checks in a worker
          32. render.js            PixelPeekRender    DOM: cards, rows, copy, toast
          33. map.js               PixelPeekMap       DOM: offline GPS map
-         34. app.js               (none)             DOM: upload, preview, events
+         34. batch-ui.js          PixelPeekBatchUi   DOM: file list, compare, clean all
+         35. app.js               (none)             DOM: upload, preview, events
        data/world.js (PixelPeekWorld, the offline map) is not listed: map.js loads it
        only when a file has GPS coordinates.
   -->
@@ -335,6 +421,7 @@
   <script src="assets/js/worker.js"></script>
   <script src="assets/js/render.js"></script>
   <script src="assets/js/map.js"></script>
+  <script src="assets/js/batch-ui.js"></script>
   <script src="assets/js/app.js"></script>
 </body>
 </html>

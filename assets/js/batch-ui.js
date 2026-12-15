@@ -1,0 +1,379 @@
+/*!
+ * PixelPeek – batch-ui.js
+ *
+ * Several files at once: the list (thumbnail, name, format, size, highest
+ * privacy level, date, camera, location), reading them one at a time with
+ * overall progress and Cancel, comparing two or more side by side,
+ * cleaning them all into one ZIP, and the JSON and CSV exports. Only the
+ * metadata of each file is kept: the files themselves are read again when
+ * needed, so memory stays low.
+ *
+ * DOM. Global: PixelPeekBatchUi. app.js gives it the work it needs done
+ * (reading, cleaning, opening a file, downloading) through create().
+ */
+(function (global) {
+  'use strict';
+
+  const Batch = global.PixelPeekBatch;
+  const Zip = global.PixelPeekZip;
+  const Clean = global.PixelPeekClean;
+  const Privacy = global.PixelPeekPrivacy;
+  const V = global.PixelPeekView;
+  const R = global.PixelPeekRender;
+  const { h, announce, toast } = R;
+
+  const $ = (sel) => document.querySelector(sel);
+  const ICON_DIFFERS = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 9h14M5 15h14M16 4L8 20"/></svg>';
+
+  /**
+   * @param {object} deps
+   * @param {(file: File, isCancelled: () => boolean) => Promise<object>} deps.read  analyze a file
+   * @param {(file: File) => Promise<object|null>} deps.hidden  the hidden-data scan, or null
+   * @param {(file: File) => Promise<Blob|null>} deps.thumbnail  a small image for the list
+   * @param {(file: File, options: object) => Promise<{ bytes: Uint8Array }>} deps.clean
+   * @param {() => void} deps.cancelWork  stop the worker's current job
+   * @param {(file: File) => void} deps.open  show one file's full results
+   * @param {(blob: Blob, name: string) => void} deps.download
+   * @param {() => void} deps.pickFiles  open the file picker
+   * @param {() => void} deps.reset  back to the start page
+   */
+  function create(deps) {
+    const els = {
+      section: $('#batch'),
+      title: $('#batch-title'),
+      limit: $('#batch-limit'),
+      progress: $('#batch-progress'),
+      progressText: $('#batch-progress-text'),
+      progressBar: $('#batch-progress-bar'),
+      cancelBtn: $('#batch-cancel-btn'),
+      rows: $('#batch-rows'),
+      compareBtn: $('#compare-btn'),
+      jsonBtn: $('#batch-json-btn'),
+      csvBtn: $('#batch-csv-btn'),
+      hint: $('#batch-hint'),
+      compare: $('#compare'),
+      compareTitle: $('#compare-title'),
+      compareSummary: $('#compare-summary'),
+      compareTable: $('#compare-table'),
+      onlyDiff: $('#compare-only-diff'),
+      compareClose: $('#compare-close-btn'),
+      cleanBtn: $('#batch-clean-btn'),
+      cleanStatus: $('#batch-clean-status'),
+      skipped: $('#batch-skipped'),
+      skippedList: $('#batch-skipped-list'),
+      addBtn: $('#batch-add-btn'),
+      clearBtn: $('#batch-clear-btn'),
+    };
+    const state = { entries: [], token: 0, busy: false, lastOpened: null };
+    const controls = R.removeControls(Clean, $('#batch-presets'), $('#batch-remove-options'), () => controls.showPreset(Clean.presetOf(controls.get())));
+    controls.showPreset(Clean.presetOf(controls.get()));
+
+    /* ---------------- progress ---------------- */
+    function startWork(text) {
+      state.busy = true;
+      els.section.setAttribute('aria-busy', 'true');
+      els.progress.hidden = false;
+      els.progressBar.value = 0;
+      els.progressText.textContent = text;
+      syncButtons();
+      return ++state.token;
+    }
+    function showProgress(done, total, text) {
+      els.progressBar.value = Math.round((done / total) * 100);
+      els.progressText.textContent = text;
+    }
+    function stopWork() {
+      state.busy = false;
+      els.section.setAttribute('aria-busy', 'false');
+      const hadFocus = els.progress.contains(document.activeElement);
+      els.progress.hidden = true;
+      syncButtons();
+      if (hadFocus) els.title.focus({ preventScroll: true });
+    }
+    function cancel() {
+      if (!state.busy) return;
+      state.token++;
+      deps.cancelWork();
+      stopWork();
+      announce('Stopped.');
+    }
+
+    const readable = () => state.entries.filter((e) => e.result);
+    const selected = () => state.entries.filter((e) => e.selected && e.result);
+    function syncButtons() {
+      const n = selected().length;
+      els.compareBtn.disabled = state.busy || n < 2;
+      els.compareBtn.textContent = n >= 2 ? `Compare ${n} selected` : 'Compare selected';
+      els.hint.textContent = n >= 2 ? `${n} files selected.` : 'Select two or more files to compare them.';
+      els.jsonBtn.disabled = els.csvBtn.disabled = state.busy || !state.entries.some((e) => e.done);
+      els.cleanBtn.disabled = state.busy || !readable().length;
+      for (const e of state.entries) {
+        // A file that couldn't be read has no results to open.
+        if (e.openBtn) e.openBtn.disabled = (state.busy && !e.done) || !e.result;
+        if (e.box) e.box.disabled = !e.result;
+      }
+    }
+
+    /* ---------------- the list ---------------- */
+    function levelCell(row) {
+      if (!row.level) return h('td', { class: 'na', text: '—' });
+      return h('td', {}, h('span', { class: `level level-${row.level}` }, h('span', { class: 'level-icon', icon: row.level }), h('span', { text: row.levelWord })));
+    }
+
+    function renderRow(entry) {
+      const { row } = entry;
+      entry.box = h('input', { type: 'checkbox', 'aria-label': `Select ${entry.file.name}`, disabled: !entry.result });
+      entry.box.checked = entry.selected;
+      entry.box.addEventListener('change', () => {
+        entry.selected = entry.box.checked;
+        syncButtons();
+      });
+      entry.openBtn = h('button', { type: 'button', class: 'link-btn file-open', text: entry.file.name, title: entry.file.name });
+      entry.openBtn.addEventListener('click', () => {
+        state.lastOpened = entry;
+        deps.open(entry.file);
+      });
+      const thumb = entry.thumbUrl ? h('img', { src: entry.thumbUrl, alt: '', width: 48, height: 48, class: 'batch-thumb' }) : h('span', { class: 'batch-thumb batch-thumb-none', 'aria-hidden': 'true' });
+      const cells = entry.problem
+        ? [h('td', { colspan: '6', class: 'batch-problem', text: entry.problem })]
+        : entry.done
+          ? [
+              h('td', { 'data-label': 'Format', text: row.format }),
+              h('td', { 'data-label': 'Size', text: V.formatBytes(row.size) }),
+              Object.assign(levelCell(row), { title: 'Highest privacy level' }),
+              h('td', { 'data-label': 'Date taken', class: row.date ? '' : 'na', text: row.date || 'Not recorded' }),
+              h('td', { 'data-label': 'Camera', class: row.camera ? '' : 'na', text: row.camera || 'Not recorded' }),
+              h('td', { 'data-label': 'Location', text: row.location ? 'Yes' : 'No' }),
+            ]
+          : [h('td', { colspan: '6', class: 'na', text: 'Waiting…' })];
+      const tr = h('tr', { class: entry.problem ? 'batch-row has-problem' : 'batch-row' }, h('td', { class: 'batch-select' }, entry.box), h('td', { class: 'batch-thumb-cell' }, thumb), h('th', { scope: 'row', class: 'batch-name' }, entry.openBtn), cells);
+      if (entry.tr) entry.tr.replaceWith(tr);
+      entry.tr = tr;
+      return tr;
+    }
+
+    function releaseThumbs() {
+      for (const e of state.entries) if (e.thumbUrl) URL.revokeObjectURL(e.thumbUrl);
+    }
+
+    /** Start a batch with these files (more than one). */
+    async function start(files) {
+      reset({ quiet: true });
+      const { files: taken, message } = Batch.takeBatch(files);
+      els.limit.hidden = !message;
+      els.limit.textContent = message || '';
+      state.entries = taken.map((file) => ({ file, result: null, report: null, row: null, done: false, problem: null, selected: false }));
+      els.rows.replaceChildren(...state.entries.map(renderRow));
+      els.title.textContent = V.plural(taken.length, 'file');
+      els.section.hidden = false;
+      els.title.focus({ preventScroll: true });
+      if (message) announce(message);
+      await readAll();
+    }
+
+    async function readAll() {
+      const total = state.entries.length;
+      const token = startWork(`Reading 1 of ${total}…`);
+      let i = 0;
+      for (const entry of state.entries) {
+        if (token !== state.token) break;
+        i++;
+        showProgress(i - 1, total, `Reading ${i} of ${total}: ${entry.file.name}`);
+        const problem = V.validateFile(entry.file);
+        if (problem) {
+          entry.problem = problem;
+        } else {
+          try {
+            const result = await deps.read(entry.file, () => token !== state.token);
+            if (token !== state.token) break;
+            const hidden = await deps.hidden(entry.file).catch(() => null);
+            if (token !== state.token) break;
+            // Only what the list, compare and exports need; the file is read again to open it.
+            entry.result = { ...result, thumbnails: result.thumbnails.map((t) => ({ source: t.source, bytes: { length: t.bytes.length } })) };
+            entry.report = Privacy.privacyReport(entry.result, { hidden, thumbnails: null });
+            entry.exported = V.buildExport(entry.file, entry.result, V.buildModel(entry.file, entry.result, { ok: false }, null), null);
+            const f = result.exif ? result.exif.fields : {};
+            entry.row = Batch.listRow(entry.file, entry.result, entry.report, V.cameraName(f.make, f.model));
+            const thumb = await deps.thumbnail(entry.file).catch(() => null);
+            if (thumb && token === state.token) entry.thumbUrl = URL.createObjectURL(thumb);
+          } catch (err) {
+            if (token !== state.token) break;
+            entry.problem = err.name === 'UnsupportedFormatError' ? err.message : `Couldn't be read: ${err.message || 'unknown error'}.`;
+          }
+        }
+        entry.done = true;
+        renderRow(entry);
+      }
+      const finished = token === state.token;
+      if (finished) {
+        showProgress(total, total, `Read ${V.plural(total, 'file')}.`);
+        stopWork();
+      }
+      const read = state.entries.filter((e) => e.done).length;
+      for (const e of state.entries) {
+        if (!e.done) {
+          e.problem = 'Not read: reading was stopped.';
+          e.done = true;
+          renderRow(e);
+        }
+      }
+      syncButtons();
+      announce(finished ? `Read ${V.plural(total, 'file')}.` : `Stopped after ${read} of ${total} files.`);
+    }
+
+    /* ---------------- compare ---------------- */
+    function renderCompare() {
+      const chosen = selected();
+      if (chosen.length < 2) return;
+      const { names, rows } = Batch.compare(chosen.map((e) => ({ name: e.file.name, exported: e.exported })));
+      const differing = rows.filter((r) => r.differs).length;
+      els.compareSummary.textContent = `${V.plural(names.length, 'file')} · ${V.plural(differing, 'field')} differ out of ${V.plural(rows.length, 'field')}`;
+      const head = h('thead', {}, h('tr', {}, h('th', { scope: 'col', text: 'Field' }), names.map((n) => h('th', { scope: 'col', text: n }))));
+      const body = h(
+        'tbody',
+        {},
+        rows.map((r) =>
+          h(
+            'tr',
+            { class: r.differs ? 'differs' : 'same', hidden: !r.differs && els.onlyDiff.checked },
+            h('th', { scope: 'row' }, r.differs ? h('span', { class: 'differs-icon', title: 'Differs' }) : null, r.differs ? h('span', { class: 'visually-hidden', text: 'Differs: ' }) : null, h('span', { text: r.field })),
+            r.values.map((v) => h('td', { class: v === null ? 'na' : '', text: v === null ? '—' : v })),
+          ),
+        ),
+      );
+      for (const icon of body.querySelectorAll('.differs-icon')) icon.innerHTML = ICON_DIFFERS;
+      els.compareTable.replaceChildren(head, body);
+      els.compare.hidden = false;
+      els.compareTitle.focus({ preventScroll: true });
+      els.compare.scrollIntoView({ block: 'start' });
+      announce(`Comparing ${names.length} files: ${differing} fields differ.`);
+    }
+    function filterCompare() {
+      for (const tr of els.compareTable.querySelectorAll('tbody tr.same')) tr.hidden = els.onlyDiff.checked;
+    }
+
+    /* ---------------- clean them all ---------------- */
+    async function cleanAll() {
+      const options = controls.get();
+      if (!Clean.ALL.some((k) => options[k])) {
+        els.cleanStatus.textContent = 'Nothing is selected to remove.';
+        return;
+      }
+      const todo = state.entries;
+      const token = startWork(`Cleaning 1 of ${todo.length}…`);
+      els.skipped.hidden = true;
+      els.cleanStatus.textContent = '';
+      const zip = Zip.createZip();
+      const skipped = [];
+      let i = 0;
+      for (const entry of todo) {
+        if (token !== state.token) return;
+        i++;
+        showProgress(i - 1, todo.length, `Cleaning ${i} of ${todo.length}: ${entry.file.name}`);
+        const why = !entry.result ? entry.problem || "It couldn't be read." : Clean.notCleanable(entry.result.kind, entry.result.format);
+        if (why) {
+          skipped.push({ name: entry.file.name, reason: why.endsWith('.') ? why : `${why}.` });
+          continue;
+        }
+        try {
+          const cleaned = await deps.clean(entry.file, options);
+          if (token !== state.token) return;
+          zip.add(Clean.cleanName(entry.file.name), cleaned.bytes, new Date(entry.file.lastModified || Date.now()));
+        } catch (err) {
+          if (token !== state.token) return;
+          skipped.push({ name: entry.file.name, reason: err.name === 'CleanRefused' ? err.message : `It couldn't be cleaned (${err.message}).` });
+        }
+      }
+      const cleanedCount = zip.count;
+      if (skipped.length) zip.add('skipped.txt', new TextEncoder().encode(Batch.skippedText(skipped)));
+      stopWork();
+      els.skippedList.replaceChildren(...skipped.map((s) => h('li', {}, h('span', { class: 'skipped-name', text: s.name }), h('span', { text: `: ${s.reason}` }))));
+      els.skipped.hidden = !skipped.length;
+      if (cleanedCount) {
+        deps.download(zip.finish(), 'pixelpeek-cleaned.zip');
+        els.cleanStatus.textContent = `Downloaded pixelpeek-cleaned.zip: ${V.plural(cleanedCount, 'cleaned file')}${skipped.length ? `, ${skipped.length} skipped (listed below and in skipped.txt)` : ''}.`;
+      } else {
+        els.cleanStatus.textContent = 'No file could be cleaned, so nothing was downloaded. The reasons are listed below.';
+      }
+      announce(els.cleanStatus.textContent);
+    }
+
+    /* ---------------- exports ---------------- */
+    function exportRows() {
+      return state.entries.filter((e) => e.done).map((e) => (e.row ? { ...e.row } : { name: e.file.name, size: e.file.size, format: null, problem: e.problem }));
+    }
+    function downloadJson() {
+      const data = {
+        generator: 'PixelPeek',
+        generatedAt: new Date().toISOString(),
+        note: 'Generated locally in the browser. Absent values were not present in the files.',
+        files: state.entries.filter((e) => e.done).map((e) => e.exported || { file: { name: e.file.name, sizeBytes: e.file.size }, problem: e.problem }),
+      };
+      deps.download(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), 'pixelpeek-metadata.json');
+      toast('Metadata of every file downloaded as JSON');
+    }
+    function downloadCsv() {
+      // A byte order mark, so spreadsheet programs read the names as UTF-8.
+      deps.download(new Blob(['﻿', Batch.csvSummary(exportRows())], { type: 'text/csv' }), 'pixelpeek-summary.csv');
+      toast('CSV summary downloaded');
+    }
+
+    /* ---------------- showing and leaving ---------------- */
+    function show() {
+      els.section.hidden = false;
+      const back = state.lastOpened && state.lastOpened.openBtn;
+      (back && back.isConnected ? back : els.title).focus({ preventScroll: false });
+    }
+    function hide() {
+      els.section.hidden = true;
+    }
+    function reset({ quiet = false } = {}) {
+      if (state.busy) cancel();
+      state.token++;
+      releaseThumbs();
+      state.entries = [];
+      state.lastOpened = null;
+      els.rows.replaceChildren();
+      els.compare.hidden = true;
+      els.compareTable.replaceChildren();
+      els.skipped.hidden = true;
+      els.cleanStatus.textContent = '';
+      els.limit.hidden = true;
+      els.section.hidden = true;
+      syncButtons();
+      if (!quiet) announce('Files removed.');
+    }
+
+    els.cancelBtn.addEventListener('click', cancel);
+    els.compareBtn.addEventListener('click', renderCompare);
+    els.onlyDiff.addEventListener('change', filterCompare);
+    els.compareClose.addEventListener('click', () => {
+      els.compare.hidden = true;
+      els.compareBtn.focus();
+    });
+    els.cleanBtn.addEventListener('click', cleanAll);
+    els.jsonBtn.addEventListener('click', downloadJson);
+    els.csvBtn.addEventListener('click', downloadCsv);
+    els.addBtn.addEventListener('click', () => deps.pickFiles());
+    els.clearBtn.addEventListener('click', () => {
+      reset();
+      deps.reset();
+    });
+
+    return {
+      start,
+      show,
+      hide,
+      reset,
+      cancel,
+      get active() {
+        return state.entries.length > 0;
+      },
+      get busy() {
+        return state.busy;
+      },
+    };
+  }
+
+  global.PixelPeekBatchUi = { create };
+})(typeof window !== 'undefined' ? window : globalThis);
