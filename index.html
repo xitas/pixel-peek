@@ -140,6 +140,16 @@
         <button type="button" class="btn" id="compare-btn" disabled>Compare selected</button>
         <button type="button" class="btn" id="batch-json-btn" disabled>Download all as JSON</button>
         <button type="button" class="btn" id="batch-csv-btn" disabled>Download CSV summary</button>
+        <details class="menu" id="columns-menu">
+          <summary class="btn">Columns</summary>
+          <div class="menu-panel">
+            <fieldset class="menu-options" id="columns-options">
+              <legend>Columns to show</legend>
+              <p class="menu-note">The file name is always shown. The choice applies to the list and to compare.</p>
+            </fieldset>
+            <button type="button" class="btn btn-sm" id="reset-columns-btn">Reset layout</button>
+          </div>
+        </details>
       </div>
       <p class="batch-hint" id="batch-hint">Select two or more files to compare them.</p>
       <p class="clean-status batch-clean-status" id="batch-clean-status" role="status"></p>
@@ -150,14 +160,14 @@
           <thead>
             <tr>
               <th scope="col"><span class="visually-hidden">Select</span></th>
-              <th scope="col"><span class="visually-hidden">Thumbnail</span></th>
+              <th scope="col" data-col="thumbnail"><span class="visually-hidden">Thumbnail</span></th>
               <th scope="col">File</th>
-              <th scope="col">Format</th>
-              <th scope="col">Size</th>
-              <th scope="col">Privacy</th>
-              <th scope="col">Date taken</th>
-              <th scope="col">Camera</th>
-              <th scope="col">Location</th>
+              <th scope="col" data-col="format">Format</th>
+              <th scope="col" data-col="size">Size</th>
+              <th scope="col" data-col="privacy">Privacy</th>
+              <th scope="col" data-col="date">Date taken</th>
+              <th scope="col" data-col="camera">Camera</th>
+              <th scope="col" data-col="location">Location</th>
             </tr>
           </thead>
           <tbody id="batch-rows"></tbody>

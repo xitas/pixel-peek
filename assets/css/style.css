@@ -1079,3 +1079,40 @@ main.container { flex: 1; padding-top: 40px; padding-bottom: 56px; }
 @media (prefers-reduced-motion: no-preference) {
   .card-chevron { transition: transform 120ms ease-out; }
 }
+
+/* ---------- Columns of the file list and compare ---------- */
+/* Hidden columns are left out of the table, the phone cards and compare alike. */
+[data-hide~="thumbnail"] [data-col="thumbnail"],
+[data-hide~="format"] [data-col="format"],
+[data-hide~="size"] [data-col="size"],
+[data-hide~="privacy"] [data-col="privacy"],
+[data-hide~="date"] [data-col="date"],
+[data-hide~="camera"] [data-col="camera"],
+[data-hide~="location"] [data-col="location"] { display: none !important; }
+.menu { position: relative; }
+.menu > summary { list-style: none; }
+.menu > summary::-webkit-details-marker { display: none; }
+.menu > summary::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); }
+.menu-panel {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 260px;
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.menu-options { margin: 0; padding: 0; border: 0; display: grid; gap: 2px; min-width: 0; }
+.menu-options legend { padding: 0; margin-bottom: 4px; font-weight: 600; font-size: 13.5px; }
+.menu-note { color: var(--text-3); font-size: 12.5px; margin-bottom: 4px; }
+.menu-options .option { padding: 4px 6px; align-items: center; }
+.compare-table .key-row td img { display: block; }
+.compare-table tbody.key-details tr:last-child > * { border-bottom: 2px solid var(--border); }
+@media (max-width: 560px) {
+  .menu-panel { position: fixed; left: 16px; right: 16px; top: auto; bottom: 16px; width: auto; }
+}

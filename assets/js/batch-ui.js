@@ -15,6 +15,7 @@
   'use strict';
 
   const Batch = global.PixelPeekBatch;
+  const Settings = global.PixelPeekSettings;
   const Zip = global.PixelPeekZip;
   const Clean = global.PixelPeekClean;
   const Privacy = global.PixelPeekPrivacy;
@@ -60,6 +61,10 @@
       compareClose: $('#compare-close-btn'),
       cleanBtn: $('#batch-clean-btn'),
       cleanStatus: $('#batch-clean-status'),
+      list: $('#batch-list'),
+      columnsMenu: $('#columns-menu'),
+      columnsOptions: $('#columns-options'),
+      resetColumnsBtn: $('#reset-columns-btn'),
       memoryNote: $('#batch-memory-note'),
       addBtn: $('#batch-add-btn'),
       clearBtn: $('#batch-clear-btn'),
@@ -113,10 +118,55 @@
     }
 
     /* ---------------- the list ---------------- */
+    const levelBadge = (row) => h('span', { class: `level level-${row.level}` }, h('span', { class: 'level-icon', icon: row.level }), h('span', { text: row.levelWord }));
     function levelCell(row) {
-      if (!row.level) return h('td', { class: 'na', text: '—' });
-      return h('td', {}, h('span', { class: `level level-${row.level}` }, h('span', { class: 'level-icon', icon: row.level }), h('span', { text: row.levelWord })));
+      if (!row.level) return h('td', { class: 'na', 'data-col': 'privacy', text: '—' });
+      return h('td', { 'data-col': 'privacy', 'data-label': Settings.COLUMN_LABELS.privacy }, levelBadge(row));
     }
+    const thumbFor = (entry) =>
+      entry.thumbUrl ? h('img', { src: entry.thumbUrl, alt: '', width: 48, height: 48, class: 'batch-thumb' }) : h('span', { class: 'batch-thumb batch-thumb-none', 'aria-hidden': 'true' });
+
+    /* ---------------- columns ---------------- */
+    const storage = Settings.pageStorage();
+    let shown = Settings.loadColumns(storage);
+    const columnBoxes = Settings.COLUMNS.map((col) => {
+      const box = h('input', { type: 'checkbox', value: col });
+      els.columnsOptions.append(h('label', { class: 'option' }, box, h('span', { class: 'option-label', text: Settings.COLUMN_LABELS[col] })));
+      box.addEventListener('change', () => {
+        shown = Settings.COLUMNS.filter((c) => (c === col ? box.checked : shown.includes(c)));
+        Settings.saveColumns(storage, shown);
+        applyColumns();
+      });
+      return box;
+    });
+    /** Hide the columns not chosen, in the list (also as phone cards) and in compare. */
+    function applyColumns() {
+      const hidden = Settings.COLUMNS.filter((c) => !shown.includes(c)).join(' ');
+      els.list.dataset.hide = hidden;
+      els.compareTable.dataset.hide = hidden;
+      for (const box of columnBoxes) box.checked = shown.includes(box.value);
+    }
+    function resetColumns() {
+      Settings.resetLayout(storage);
+      shown = Settings.loadColumns(storage);
+      applyColumns();
+    }
+    applyColumns();
+    els.columnsMenu.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !els.columnsMenu.open) return;
+      e.preventDefault();
+      e.stopPropagation();
+      els.columnsMenu.open = false;
+      els.columnsMenu.querySelector('summary').focus();
+    });
+    // Like other menus, it closes on a click elsewhere.
+    document.addEventListener('click', (e) => {
+      if (els.columnsMenu.open && !els.columnsMenu.contains(e.target)) els.columnsMenu.open = false;
+    });
+    els.resetColumnsBtn.addEventListener('click', () => {
+      resetColumns();
+      announce('Layout reset: every column is shown.');
+    });
 
     function renderRow(entry) {
       const { row } = entry;
@@ -131,20 +181,21 @@
         state.lastOpened = entry;
         deps.open(entry.file);
       });
-      const thumb = entry.thumbUrl ? h('img', { src: entry.thumbUrl, alt: '', width: 48, height: 48, class: 'batch-thumb' }) : h('span', { class: 'batch-thumb batch-thumb-none', 'aria-hidden': 'true' });
+      const thumb = thumbFor(entry);
+      const cell = (col, props) => h('td', { 'data-col': col, 'data-label': Settings.COLUMN_LABELS[col], ...props });
       const cells = entry.problem
         ? [h('td', { colspan: '6', class: 'batch-problem', text: entry.problem })]
         : entry.done
           ? [
-              h('td', { 'data-label': 'Format', text: row.format }),
-              h('td', { 'data-label': 'Size', text: V.formatBytes(row.size) }),
+              cell('format', { text: row.format }),
+              cell('size', { text: V.formatBytes(row.size) }),
               Object.assign(levelCell(row), { title: 'Highest privacy level' }),
-              h('td', { 'data-label': 'Date taken', class: row.date ? '' : 'na', text: row.date || 'Not recorded' }),
-              h('td', { 'data-label': 'Camera', class: row.camera ? '' : 'na', text: row.camera || 'Not recorded' }),
-              h('td', { 'data-label': 'Location', text: row.location ? 'Yes' : 'No' }),
+              cell('date', { class: row.date ? '' : 'na', text: row.date || 'Not recorded' }),
+              cell('camera', { class: row.camera ? '' : 'na', text: row.camera || 'Not recorded' }),
+              cell('location', { text: row.location ? 'Yes' : 'No' }),
             ]
           : [h('td', { colspan: '6', class: 'na', text: 'Waiting…' })];
-      const tr = h('tr', { class: entry.problem ? 'batch-row has-problem' : 'batch-row' }, h('td', { class: 'batch-select' }, entry.box), h('td', { class: 'batch-thumb-cell' }, thumb), h('th', { scope: 'row', class: 'batch-name' }, entry.openBtn), cells);
+      const tr = h('tr', { class: entry.problem ? 'batch-row has-problem' : 'batch-row' }, h('td', { class: 'batch-select' }, entry.box), h('td', { class: 'batch-thumb-cell', 'data-col': 'thumbnail' }, thumb), h('th', { scope: 'row', class: 'batch-name' }, entry.openBtn), cells);
       if (entry.tr) entry.tr.replaceWith(tr);
       entry.tr = tr;
       return tr;
@@ -231,6 +282,20 @@
       const differing = rows.filter((r) => r.differs).length;
       els.compareSummary.textContent = `${V.plural(names.length, 'file')} · ${V.plural(differing, 'field')} differ out of ${V.plural(rows.length, 'field')}`;
       const head = h('thead', {}, h('tr', {}, h('th', { scope: 'col', text: 'Field' }), names.map((n) => h('th', { scope: 'col', text: n }))));
+      // The chosen columns first, as key details.
+      const keyRow = (col, values, differs) =>
+        h('tr', { class: `key-row ${differs ? 'differs' : 'same'}`, 'data-col': col, hidden: !differs && els.onlyDiff.checked },
+          h('th', { scope: 'row' }, differs ? [h('span', { class: 'differs-icon', title: 'Differs' }), h('span', { class: 'visually-hidden', text: 'Differs: ' })] : null, h('span', { text: Settings.COLUMN_LABELS[col] })),
+          values.map((v) => h('td', {}, v)));
+      const keys = [
+        ['thumbnail', chosen.map(thumbFor), false],
+        ...[['format', (r) => r.format], ['size', (r) => V.formatBytes(r.size)], ['privacy', (r) => r.levelWord], ['date', (r) => r.date || 'Not recorded'],
+          ['camera', (r) => r.camera || 'Not recorded'], ['location', (r) => (r.location ? 'Yes' : 'No')]].map(([col, get]) => {
+          const texts = chosen.map((e) => get(e.row));
+          return [col, col === 'privacy' ? chosen.map((e) => levelBadge(e.row)) : texts, texts.some((t) => t !== texts[0])];
+        }),
+      ];
+      const keyBody = h('tbody', { class: 'key-details' }, keys.map(([col, values, differs]) => keyRow(col, values, differs)));
       const body = h(
         'tbody',
         {},
@@ -243,8 +308,8 @@
           ),
         ),
       );
-      for (const icon of body.querySelectorAll('.differs-icon')) icon.innerHTML = ICON_DIFFERS;
-      els.compareTable.replaceChildren(head, body);
+      for (const icon of [...keyBody.querySelectorAll('.differs-icon'), ...body.querySelectorAll('.differs-icon')]) icon.innerHTML = ICON_DIFFERS;
+      els.compareTable.replaceChildren(head, keyBody, body);
       els.compare.hidden = false;
       els.compareTitle.focus({ preventScroll: true });
       els.compare.scrollIntoView({ block: 'start' });
@@ -426,6 +491,7 @@
 
     return {
       start,
+      resetColumns,
       show,
       hide,
       reset,

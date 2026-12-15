@@ -575,7 +575,7 @@
     Settings.resetLayout(store);
     openCards = new Set(Settings.loadCards(store));
     Render.setAllCards((key) => openCards.has(key));
-    if (batch.resetColumns) batch.resetColumns();
+    batch.resetColumns();
     announce('Layout reset: the privacy report, summary, basic information and GPS are open, and every column is shown.');
   }
 
