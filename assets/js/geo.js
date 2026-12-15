@@ -20,6 +20,8 @@
   // A point this close to another country's shape is on a border: the 1:110m
   // shapes are too coarse to say which side it is on.
   const BORDER_KM = 5;
+  // The detailed shapes (1:10m) are accurate to about this, so only this close is a border with them.
+  const DETAILED_BORDER_KM = 0.5;
   // A point in the sea this close to exactly one country is near it: coastlines
   // at 1:110m can be kilometres off, so harbors and beaches often fall outside.
   const NEAR_KM = 25;
@@ -34,7 +36,7 @@
 
   /**
    * The countries of a world map: [{ name, code, detailed, polygons: [[outer, ...holes]], bbox }],
-   * rings as [[lon, lat], …]. Detailed countries are the small ones, with 1:10m shapes.
+   * rings as [[lon, lat], …]. Detailed countries come from the 1:50m set.
    */
   function decodeWorld(world) {
     if (decoded.has(world)) return decoded.get(world);
@@ -110,9 +112,22 @@
     return best;
   }
 
+  /** The distance (km) from the point to a country's shape, and whether the shape holds it. */
+  function measure(c, lon, lat) {
+    let km = Infinity;
+    let inside = false;
+    for (const [outer, ...holes] of c.polygons) {
+      for (const ring of [outer, ...holes]) km = Math.min(km, edgeDistanceKm(lon, lat, ring));
+      if (inRing(lon, lat, outer) && !holes.some((hole) => inRing(lon, lat, hole))) inside = true;
+    }
+    return { km: inside ? 0 : km, inside };
+  }
+
   /**
-   * The country for a point.
-   *   inside   one country's shape holds it, and no other country is within 5 km
+   * The country for a point. Detailed countries (small ones from the 1:50m
+   * set, which the coarse shapes around them often cover) are checked first.
+   *   inside   a shape holds it, and no other country is within 5 km (0.5 km
+   *            for detailed ones; a detailed country only looks at detailed ones)
    *   near     no shape holds it, and exactly one country is within 25 km
    *   border   it is in or by two shapes, or by another country's edge
    *   sea      no shape holds it, and no country, or several, are within 25 km
@@ -124,25 +139,26 @@
     // Only countries whose box comes within 25 km are measured (a degree of longitude can be short near the poles).
     const marginLat = NEAR_KM / KM_PER_DEGREE;
     const marginLon = Math.min(360, marginLat / Math.max(0.01, Math.cos((lat * Math.PI) / 180)));
-    const holding = [];
-    const close = []; // [country, km]
+    const nearby = [];
     for (const c of countries) {
       const [w, s2, e, n] = c.bbox;
       if (lon < w - marginLon || lon > e + marginLon || lat < s2 - marginLat || lat > n + marginLat) continue;
-      let km = Infinity;
-      let inside = false;
-      for (const [outer, ...holes] of c.polygons) {
-        for (const ring of [outer, ...holes]) km = Math.min(km, edgeDistanceKm(lon, lat, ring));
-        if (inRing(lon, lat, outer) && !holes.some((hole) => inRing(lon, lat, hole))) inside = true;
-      }
-      if (inside) holding.push(c);
-      else if (km <= NEAR_KM) close.push([c, km]);
+      const m = measure(c, lon, lat);
+      if (m.km <= NEAR_KM) nearby.push({ c, ...m });
     }
-    if (holding.length > 1) return { country: null, reason: 'border' };
-    if (holding.length === 1) {
-      return close.some(([, km]) => km < BORDER_KM) ? { country: null, reason: 'border' } : { country: holding[0], reason: 'inside' };
-    }
-    if (close.length === 1) return { country: close[0][0], reason: 'near' };
+    const decide = (holding, others) => {
+      if (holding.length > 1) return { country: null, reason: 'border' };
+      const onBorder = others.some((o) => o.km < (o.c.detailed ? DETAILED_BORDER_KM : BORDER_KM));
+      if (holding.length === 1) return onBorder ? { country: null, reason: 'border' } : { country: holding[0].c, reason: 'inside' };
+      return null;
+    };
+    const detailed = nearby.filter((x) => x.c.detailed);
+    const inDetailed = decide(detailed.filter((x) => x.inside), detailed.filter((x) => !x.inside));
+    if (inDetailed) return inDetailed;
+    const inCoarse = decide(nearby.filter((x) => x.inside && !x.c.detailed), nearby.filter((x) => !x.inside));
+    if (inCoarse) return inCoarse;
+    const close = nearby.filter((x) => !x.inside);
+    if (close.length === 1) return { country: close[0].c, reason: 'near' };
     return { country: null, reason: 'sea' };
   }
 
@@ -203,7 +219,7 @@
   }
 
   const api = {
-    BORDER_KM, NEAR_KM, ZOOMS, decodeWorld, normalizeLon, project, inRing, edgeDistanceKm, countryAt, pathData, viewBox, decimal, dms, dmsPair,
+    BORDER_KM, DETAILED_BORDER_KM, NEAR_KM, ZOOMS, decodeWorld, normalizeLon, project, inRing, edgeDistanceKm, countryAt, pathData, viewBox, decimal, dms, dmsPair,
     geoUri, osmUrl, directionDegrees,
   };
 

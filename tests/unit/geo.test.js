@@ -83,6 +83,27 @@ describe('geo: which country holds a point', () => {
     assert.equal(G.edgeDistanceKm(10.5, 1, ring), 0, 'on an edge');
   });
 
+  it('checks the small countries from the 1:10m shapes first', () => {
+    assert.equal(at(1.352, 103.82), 'Singapore', 'not Malaysia, whose coarse shape covers it');
+    assert.equal(at(43.7396, 7.4276), 'Monaco', 'the Casino, not France');
+    assert.equal(at(41.9033, 12.4535), 'Vatican', 'the Apostolic Palace, not Italy');
+    assert.equal(at(35.8989, 14.5146), 'Malta', 'Valletta');
+    assert.equal(at(43.94, 12.45), 'San Marino');
+    assert.equal(at(22.32, 114.17), 'Hong Kong');
+    // Their neighbours still find themselves.
+    assert.equal(at(41.9, 12.5), 'Italy', 'Rome, 4 km from the Vatican');
+    assert.equal(at(1.48, 103.76), 'Malaysia', 'Johor Bahru, across the strait from Singapore');
+    assert.equal(at(43.70, 7.27), 'France', 'Nice');
+  });
+
+  it('applies the same near and border rules to them', () => {
+    assert.equal(at(35.85, 14.65), 'near Malta', 'off Malta: the only country within 25 km');
+    // Just off Singapore, Malaysia's coarse coastline is also within 25 km: two countries, so no guess.
+    assert.equal(at(1.24, 103.83), 'sea', '2.7 km south of Singapore, 1.8 km from the 1:110m Malaysia');
+    assert.equal(at(41.9022, 12.4572), 'border', "St Peter's Square: within 0.5 km of the Vatican's shape, inside Italy's");
+    assert.equal(G.DETAILED_BORDER_KM, 0.5);
+  });
+
   it('handles both poles and the date line', () => {
     assert.equal(at(90, 0), 'sea', 'the north pole is in the sea');
     assert.equal(at(-90, 0), 'Antarctica', 'the south pole');
