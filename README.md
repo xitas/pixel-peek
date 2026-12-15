@@ -15,7 +15,7 @@ No build step, no backend, no external requests.
 
 ## Map and several files
 
-Files with GPS coordinates show an **offline map**: country shapes drawn as SVG, a marker at the location with the direction the camera faced, three zoom levels (buttons, + and − keys, double-click), the country found by checking which shape holds the point (or "Near" the one country within 25 km, as the coastline is approximate), and the coordinates to copy as decimal degrees, degrees-minutes-seconds or a `geo:` link. No map tiles are loaded. "Open in OpenStreetMap" is a plain link that sends the coordinates only when you click it.
+Files with GPS coordinates show an **offline map**: country shapes drawn as SVG, a marker at the location with the direction the camera faced, three zoom levels (buttons, + and − keys, double-click), the country found by checking which shape holds the point, small countries first (or "Near" the one country within 25 km, as the coastline is approximate), and the coordinates to copy as decimal degrees, degrees-minutes-seconds or a `geo:` link. No map tiles are loaded. "Open in OpenStreetMap" is a plain link that sends the coordinates only when you click it.
 
 **Several files** can be chosen, dropped or pasted at once (up to 200 files and 2 GB). They're read one at a time and listed with a thumbnail, the highest privacy level and key details. You can open any file's full results, compare two or more side by side (with an option to show only the differences), remove metadata from all of them into one ZIP (written straight to the file you choose where the browser allows; files that can't be cleaned are listed in `skipped.txt`), and export everything as JSON or a CSV summary. A single file still opens straight into its results.
 
@@ -106,7 +106,7 @@ IPTC text is UTF-8 when its character set field says so, and Latin-1 otherwise. 
 
 ## Credits
 
-The world map is made with [Natural Earth](https://www.naturalearthdata.com/) data (1:110m Admin 0 countries), which is in the public domain. `tools/build-world.js` turns it into `assets/data/world.js` (80.6 KB, 32 KB gzipped).
+The world map is made with [Natural Earth](https://www.naturalearthdata.com/) data, which is in the public domain: the 1:110m Admin 0 countries, plus the 65 countries the 1:50m set adds (small states such as Singapore, Monaco and Vatican City, and island nations), drawn from the 1:10m set for accuracy. `tools/build-world.js` turns them into `assets/data/world.js` (144.1 KB, 54.9 KB gzipped).
 
 ## License
 
