@@ -39,7 +39,8 @@ test.describe('outputs', () => {
       expect(download.suggestedFilename()).toMatchSnapshot(`${name}.filename.txt`);
       const json = fs.readFileSync(/** @type {string} */ (await download.path()), 'utf8');
       expect(json).toMatchSnapshot(`${name}.json`);
-      // The rendered page text (cards, summary, warnings, badges) too.
+      // The rendered page text (cards, summary, warnings, badges) too, with every card unfolded.
+      await page.click('#expand-all-btn');
       await page.locator('#results details').evaluateAll((els) => els.forEach((d) => d.setAttribute('open', '')));
       expect(await page.locator('#results').innerText()).toMatchSnapshot(`${name}.view.txt`);
     });
