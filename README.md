@@ -80,7 +80,7 @@ Files are read and parsed in a Web Worker, so the page never freezes. A page ope
 
 ## Tests
 
-Test images are generated at test time; no image files are committed. The ZIP tests read archives with Python's `zipfile` module, so Python 3 must be installed.
+Test images are generated at test time; no image files are committed.
 
 ```
 npm install

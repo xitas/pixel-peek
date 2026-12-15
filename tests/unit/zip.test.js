@@ -1,5 +1,5 @@
 'use strict';
-/* The ZIP writer, checked with an independent reader (Python's zipfile): names, CRCs, sizes and contents. */
+/* The ZIP writer, checked with an independent reader (adm-zip, plus zlib's CRC-32): names, CRCs, sizes and contents. */
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -29,6 +29,14 @@ describe('zip: writing archives', () => {
       assert.deepEqual([e.method, e.size, e.compressed, e.utf8], [0, files[i][1].length, files[i][1].length, true]);
       assert.deepEqual(e.date, [2024, 5, 6, 7, 8, 10]);
     }
+  });
+
+  it('has a reader that notices a damaged file', async () => {
+    const zip = Z.createZip();
+    zip.add('a.bin', Uint8Array.from(crypto.randomBytes(100)));
+    const bytes = await blobBytes(await zip.finish());
+    bytes[40] ^= 0xff; // a byte of the file's data: its CRC no longer matches
+    assert.equal(unzip(bytes).bad, 'a.bin');
   });
 
   it('makes names safe and unique', async () => {

@@ -1,42 +1,39 @@
 'use strict';
 /*
- * Opens a ZIP with an independent reader, Python's zipfile module, so the
- * tests don't check PixelPeek's ZIP writer with its own code. testzip()
- * reads every file and checks its CRC; names come back as decoded text.
+ * Opens a ZIP with an independent reader (adm-zip, a dev dependency), so the
+ * tests don't check PixelPeek's ZIP writer with its own code. adm-zip
+ * decodes UTF-8 names (flag bit 11) and checks each file's CRC as it reads
+ * it; every CRC is also computed again here with Node's own zlib.crc32.
  */
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const zlib = require('node:zlib');
+const AdmZip = require('adm-zip');
 
-const SCRIPT = `
-import base64, json, sys, zipfile
-with zipfile.ZipFile(sys.argv[1]) as z:
-    bad = z.testzip()
-    out = {"bad": bad, "entries": []}
-    for i in z.infolist():
-        out["entries"].append({"name": i.filename, "size": i.file_size, "compressed": i.compress_size, "method": i.compress_type,
-            "crc": i.CRC, "utf8": bool(i.flag_bits & 0x800), "date": list(i.date_time), "data": base64.b64encode(z.read(i)).decode()})
-    print(json.dumps(out))
-`;
-
-const PYTHON = ['python3', 'python'].find((cmd) => spawnSync(cmd, ['--version']).status === 0) || null;
-
-/** The files in a ZIP: { bad, entries: [{ name, size, method, crc, utf8, date, data: Buffer }] }. */
+/** The files in a ZIP: { bad, entries: [{ name, size, compressed, method, crc, utf8, date, data: Buffer }] }. */
 function unzip(bytes) {
-  if (!PYTHON) throw new Error('Python is needed to read ZIP files in the tests');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pixel-peek-zip-'));
-  try {
-    const file = path.join(dir, 'archive.zip');
-    fs.writeFileSync(file, bytes);
-    const run = spawnSync(PYTHON, ['-I', '-c', SCRIPT, file], { encoding: 'utf8', maxBuffer: 1 << 30 });
-    if (run.status !== 0) throw new Error(`zipfile could not read the archive: ${run.stderr}`);
-    const out = JSON.parse(run.stdout);
-    out.entries = out.entries.map((e) => ({ ...e, data: Buffer.from(e.data, 'base64') }));
-    return out;
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
+  const zip = new AdmZip(Buffer.from(bytes));
+  let bad = null;
+  const entries = zip.getEntries().map((e) => {
+    let data;
+    try {
+      data = e.getData(); // throws when the CRC doesn't match
+    } catch (err) {
+      bad = bad || e.entryName;
+      data = Buffer.alloc(0);
+    }
+    if (bad === null && zlib.crc32(data) !== e.header.crc) bad = e.entryName;
+    const t = e.header.time;
+    return {
+      name: e.entryName,
+      size: e.header.size,
+      compressed: e.header.compressedSize,
+      method: e.header.method,
+      crc: e.header.crc,
+      utf8: (e.header.flags & 0x800) !== 0,
+      date: [t.getFullYear(), t.getMonth() + 1, t.getDate(), t.getHours(), t.getMinutes(), t.getSeconds()],
+      data,
+    };
+  });
+  return { bad, entries };
 }
 
-module.exports = { unzip, PYTHON };
+module.exports = { unzip };
