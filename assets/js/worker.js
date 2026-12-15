@@ -31,13 +31,13 @@
 
   /**
    * The worker's side. Messages in: { id, type: 'analyze', file },
-   * { id, type: 'pixels', file }, { id, type: 'hidden', file, thumbnails }
+   * { id, type: 'pixels', file }, { id, type: 'thumbnail', file }, { id, type: 'hidden', file, thumbnails }
    * and { id, type: 'clean', file, options }. A File crosses to a worker as a reference,
    * so its bytes are never copied: the worker reads the slices it needs itself.
    * Messages out, with the same id: { type: 'progress', done, total } and
    * { type: 'step', step }, then { type: 'result', result } or
    * { type: 'error', error: { name, message } }; or { type: 'pixels', supported, pixels };
-   * { type: 'hidden', hidden, thumbnails }; { type: 'cleaned', bytes, removed, saved }, whose
+   * { type: 'thumbnail', blob } (a small PNG, or null); { type: 'hidden', hidden, thumbnails }; { type: 'cleaned', bytes, removed, saved }, whose
    * bytes are moved back without a copy.
    * It first posts { type: 'ready' }.
    */
@@ -59,6 +59,9 @@
         const X = scope.PixelPeekPixels;
         if (!X.canSampleBlob(scope)) reply({ type: 'pixels', supported: false, pixels: null });
         else reply({ type: 'pixels', supported: true, pixels: await X.sampleBlob(scope, event.data.file) });
+      } else if (type === 'thumbnail') {
+        const X = scope.PixelPeekPixels;
+        reply({ type: 'thumbnail', blob: X.canSampleBlob(scope) ? await X.thumbnailBlob(scope, event.data.file) : null });
       } else if (type === 'hidden') {
         try {
           const hidden = await scope.PixelPeekHidden.scanHidden(event.data.file);
@@ -203,7 +206,9 @@
        * (null where the worker can't decode images). Null if no worker can run it.
        */
       hidden: (file, thumbnails) =>
-        run({ type: 'hidden', file, thumbnails: thumbnails.map((t) => ({ source: t.source, bytes: t.bytes })) }).then((reply) => reply && { hidden: reply.hidden, thumbnails: reply.thumbnails }),
+        run({ type: 'hidden', file, thumbnails: thumbnails.map((t) => ({ source: t.source, bytes: t.bytes, mime: t.mime })) }).then((reply) => reply && { hidden: reply.hidden, thumbnails: reply.thumbnails }),
+      /** A small PNG of the image for the file list, or null (can't be decoded, or no worker). */
+      thumbnail: (file) => run({ type: 'thumbnail', file }).then((reply) => (reply ? reply.blob : null)),
       /** { bytes, removed, saved } for the cleaned file, or null if no worker can run it. Refusals reject as CleanRefused. */
       clean: (file, options) => run({ type: 'clean', file, options }).then((reply) => reply && { bytes: reply.bytes, removed: reply.removed, saved: reply.saved }),
       /** Stop the running job, if any, and have a fresh worker ready. */

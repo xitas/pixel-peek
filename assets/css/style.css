@@ -28,6 +28,9 @@
   --shadow: 0 1px 3px rgba(34, 34, 34, 0.07);
   --shadow-lg: 0 12px 32px -8px rgba(34, 34, 34, 0.22);
   --logo-filter: none;
+  --map-sea: #f0f0f0;
+  --map-land: #d4d4d4;
+  --map-line: #ffffff;
   color-scheme: light;
 }
 
@@ -52,6 +55,9 @@
   --shadow: 0 1px 3px rgba(18, 18, 18, 0.35);
   --shadow-lg: 0 12px 32px -8px rgba(18, 18, 18, 0.7);
   --logo-filter: invert(1);
+  --map-sea: #232323;
+  --map-land: #4d4d4d;
+  --map-line: #2c2c2c;
   color-scheme: dark;
 }
 
@@ -384,14 +390,14 @@ main.container { flex: 1; padding-top: 40px; padding-bottom: 56px; }
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
-#results-title {
+#results-title, #batch-title {
   font-size: 22px;
   font-weight: 700;
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
-#results-title:focus { outline: none; }
-#results-title:focus-visible { outline: 2px solid var(--focus); }
+#results-title:focus, #batch-title:focus, #compare-title:focus, #batch-clean-title:focus { outline: none; }
+#results-title:focus-visible, #batch-title:focus-visible { outline: 2px solid var(--focus); }
 .toolbar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 .warnings { display: grid; gap: 8px; margin-bottom: 20px; }
@@ -929,4 +935,75 @@ main.container { flex: 1; padding-top: 40px; padding-bottom: 56px; }
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ---------- Offline GPS map ---------- */
+.btn-sm { padding: 6px 10px; font-size: 13px; min-height: 32px; }
+.gps-map { display: grid; gap: 10px; padding: 14px 18px 4px; }
+.map-toolbar, .map-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.map-zoom[aria-pressed="true"] { background: var(--solid); border-color: var(--solid); color: var(--on-solid); }
+.map-frame { border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; background: var(--map-sea); }
+.map-svg { display: block; width: 100%; height: auto; aspect-ratio: 2 / 1; }
+.map-svg:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.map-sea { fill: var(--map-sea); }
+.map-land path { fill: var(--map-land); stroke: var(--map-line); stroke-width: 0.6; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.map-marker-ring { fill: var(--surface); stroke: var(--text); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.map-marker-dot { fill: var(--text); }
+.map-arrow line { stroke: var(--text); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.map-arrow path { fill: var(--text); }
+.map-place { font-size: 14px; color: var(--text-2); }
+.map-osm { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 14px; }
+.map-osm-link { color: var(--text); font-weight: 600; }
+.map-osm-note { color: var(--text-2); font-size: 13px; }
+
+/* ---------- Several files ---------- */
+.batch { display: grid; gap: 16px; }
+.batch .results-toolbar { margin-bottom: 4px; }
+.batch-limit { padding: 10px 14px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-2); font-size: 14px; }
+.batch-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.batch-progress-text { flex: 1 1 260px; min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+.batch-progress progress { flex: 1 1 160px; height: 8px; accent-color: var(--text); }
+.batch-toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
+.batch-hint { color: var(--text-3); font-size: 13px; margin-top: -8px; }
+.batch-table-wrap { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow-x: auto; }
+.batch-list { width: 100%; border-collapse: collapse; font-size: 14px; }
+.batch-list th, .batch-list td { padding: 8px 10px; border-top: 1px solid var(--border-subtle); text-align: left; vertical-align: middle; }
+.batch-list thead th { border-top: 0; color: var(--text-3); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.batch-list .batch-name { font-weight: 400; max-width: 260px; }
+.file-open { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.file-open:disabled { cursor: default; text-decoration: none; color: var(--text-2); }
+.batch-thumb { display: block; width: 48px; height: 48px; object-fit: contain; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); }
+.batch-select input { width: 18px; height: 18px; }
+.batch-list .na { color: var(--text-3); }
+.batch-problem { color: var(--text-2); }
+.batch-row .level-high { border: 2px solid var(--text); color: var(--text); background: var(--surface-2); }
+.batch-row .level-medium { border-color: var(--border-strong); color: var(--text); }
+.compare-card .card-header { justify-content: space-between; }
+.compare-only { padding: 10px 18px 0; }
+.compare-scroll { overflow: auto; max-height: 70vh; margin-top: 10px; border-top: 1px solid var(--border-subtle); }
+.compare-scroll:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.compare-table { border-collapse: collapse; font-size: 13.5px; min-width: 100%; }
+.compare-table th, .compare-table td { padding: 7px 12px; border-top: 1px solid var(--border-subtle); text-align: left; vertical-align: top; overflow-wrap: anywhere; min-width: 140px; max-width: 320px; }
+.compare-table thead th { position: sticky; top: 0; background: var(--surface); border-top: 0; font-weight: 600; z-index: 1; }
+.compare-table tbody th { font-weight: 400; color: var(--text-2); }
+.compare-table tr.differs th, .compare-table tr.differs td { font-weight: 700; color: var(--text); }
+.compare-table tr.differs td { background: var(--surface-2); }
+.differs-icon { display: inline-flex; vertical-align: -2px; margin-right: 5px; }
+.compare-table .na { color: var(--text-3); font-weight: 400; }
+.batch-skipped .removed-list li { overflow-wrap: anywhere; }
+.skipped-name { font-weight: 600; }
+
+@media (max-width: 760px) {
+  /* The list as cards: each file a block, its details labelled. */
+  .batch-list thead { display: none; }
+  .batch-list, .batch-list tbody, .batch-list tr { display: block; }
+  .batch-list tr { display: grid; grid-template-columns: auto 48px minmax(0, 1fr); gap: 4px 10px; padding: 10px 12px; border-top: 1px solid var(--border-subtle); }
+  .batch-list tr:first-child { border-top: 0; }
+  .batch-list th, .batch-list td { display: block; padding: 0; border: 0; }
+  .batch-list .batch-select { grid-row: span 2; align-self: center; }
+  .batch-list .batch-thumb-cell { grid-row: span 2; }
+  .batch-list .batch-name { max-width: none; align-self: end; }
+  .batch-list td[data-label], .batch-list td[colspan] { grid-column: 3; font-size: 13px; }
+  .batch-list td[data-label]::before { content: attr(data-label) ": "; color: var(--text-3); }
+  .batch-list td:has(> .level) { grid-column: 3; }
 }

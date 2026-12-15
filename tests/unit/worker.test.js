@@ -154,6 +154,14 @@ describe('worker: hidden data and cleaning', () => {
     assert.equal(thumbnails, null, 'nothing to compare');
   });
 
+  it('sends each thumbnail with its type, and makes list thumbnails only where images decode', async () => {
+    const a = analyzer();
+    await a.hidden(new Blob([png()]), [{ source: 'AVIF', bytes: Uint8Array.of(1, 2), mime: 'image/avif' }]);
+    const sent = FakeWorker.started[0].received.find((m) => m.type === 'hidden');
+    assert.deepEqual(sent.thumbnails, [{ source: 'AVIF', bytes: Uint8Array.of(1, 2), mime: 'image/avif' }]);
+    assert.equal(await a.thumbnail(new Blob([png()])), null, 'this worker has no image decoder');
+  });
+
   it('cleans in the worker and moves the bytes back without a copy', async () => {
     const a = analyzer();
     const file = new Blob([I.jpeg([I.J.exif(I.cameraExif({ thumbnail: Uint8Array.of(0xff, 0xd8, 0xff, 0xd9) })), I.J.com('note'), I.J.sof()])]);

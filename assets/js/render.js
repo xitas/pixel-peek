@@ -293,11 +293,15 @@
   }
 
   /** The preset buttons and option checkboxes; `onchange()` is called on every change. */
-  function renderRemoveOptions(Clean, onchange) {
-    els.presets.replaceChildren(
+  /**
+   * Preset buttons and option checkboxes in `presetsEl` and `optionsEl`;
+   * `onchange()` is called on every change. Returns { get, set, showPreset }.
+   */
+  function removeControls(Clean, presetsEl, optionsEl, onchange) {
+    presetsEl.replaceChildren(
       ...Object.entries(Clean.PRESETS).map(([key, p]) => h('button', { type: 'button', class: 'btn preset', 'data-preset': key, 'aria-pressed': 'false', text: p.label })),
     );
-    els.removeOptions.append(
+    optionsEl.append(
       ...Clean.OPTIONS.map((o) =>
         h(
           'label',
@@ -307,24 +311,35 @@
         ),
       ),
     );
-    els.presets.addEventListener('click', (e) => {
+    const boxes = () => [...optionsEl.querySelectorAll('input[type=checkbox]')];
+    const controls = {
+      get: () => Object.fromEntries(boxes().map((b) => [b.value, b.checked])),
+      set(options) {
+        for (const b of boxes()) b.checked = !!options[b.value];
+      },
+      /** Mark the preset the options match. */
+      showPreset(preset) {
+        for (const b of presetsEl.querySelectorAll('[data-preset]')) b.setAttribute('aria-pressed', String(b.dataset.preset === preset));
+      },
+    };
+    presetsEl.addEventListener('click', (e) => {
       const button = e.target.closest('[data-preset]');
       if (!button) return;
-      setRemoveOptions(Clean.optionsFor(button.dataset.preset));
+      controls.set(Clean.optionsFor(button.dataset.preset));
       onchange();
     });
-    els.removeOptions.addEventListener('change', onchange);
+    optionsEl.addEventListener('change', onchange);
+    return controls;
   }
 
-  const optionBoxes = () => [...els.removeOptions.querySelectorAll('input[type=checkbox]')];
-  const getRemoveOptions = () => Object.fromEntries(optionBoxes().map((b) => [b.value, b.checked]));
-  function setRemoveOptions(options) {
-    for (const b of optionBoxes()) b.checked = !!options[b.value];
+  /** The single file's Remove metadata panel. */
+  let mainControls = null;
+  function renderRemoveOptions(Clean, onchange) {
+    mainControls = removeControls(Clean, els.presets, els.removeOptions, onchange);
   }
-  /** Mark the preset the options match. */
-  function showPreset(preset) {
-    for (const b of els.presets.querySelectorAll('[data-preset]')) b.setAttribute('aria-pressed', String(b.dataset.preset === preset));
-  }
+  const getRemoveOptions = () => mainControls.get();
+  const setRemoveOptions = (options) => mainControls.set(options);
+  const showPreset = (preset) => mainControls.showPreset(preset);
 
   /** What the page does for buttons inside cards: { removeLocation() }. */
   const handlers = {};
@@ -468,6 +483,7 @@
             result.gps.coordinates
               ? notice('warn', 'This image reveals where it was taken. Consider removing location data before sharing it publicly. Coordinates are shown here only – they are never sent anywhere.', handlers.removeLocation && { label: 'Remove location', onclick: handlers.removeLocation })
               : null,
+            result.gps.coordinates && handlers.gpsMap ? handlers.gpsMap(result.gps) : null,
             kvList(model.gps),
           ],
         }),
@@ -541,6 +557,6 @@
   global.PixelPeekRender = {
     ICONS, h, toast, announce, copyText, flashCopied, copyButton, card, kvRow, kvList, emptyState, notice,
     renderSummary, rawTagsDetails, renderCards, renderPreviewBadges, renderWarnings,
-    setHandlers, findingItems, countsLine, renderPrivacy, renderHidden, renderRemoveOptions, getRemoveOptions, setRemoveOptions, showPreset, renderCleanResult,
+    setHandlers, findingItems, countsLine, renderPrivacy, renderHidden, removeControls, renderRemoveOptions, getRemoveOptions, setRemoveOptions, showPreset, renderCleanResult,
   };
 })(window);

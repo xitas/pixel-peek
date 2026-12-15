@@ -166,6 +166,33 @@
     return out;
   }
 
+  const LIST_THUMBNAIL = 96;
+
+  /**
+   * A small PNG of the image (at most `size` pixels a side, turned the way the
+   * image says), for the file list; null if it can't be decoded.
+   */
+  async function thumbnailBlob(scope, blob, size = LIST_THUMBNAIL) {
+    let bitmap;
+    try {
+      bitmap = await scope.createImageBitmap(blob, { imageOrientation: 'from-image' });
+    } catch (err) {
+      return null;
+    }
+    try {
+      const scale = Math.min(1, size / Math.max(bitmap.width, bitmap.height));
+      const canvas = new scope.OffscreenCanvas(Math.max(1, Math.round(bitmap.width * scale)), Math.max(1, Math.round(bitmap.height * scale)));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      return await canvas.convertToBlob({ type: 'image/png' });
+    } catch (err) {
+      return null;
+    } finally {
+      bitmap.close();
+    }
+  }
+
   /** Can this scope (a worker or the page) decode and sample an image by itself? */
   const canSampleBlob = (scope) => typeof scope.createImageBitmap === 'function' && typeof scope.OffscreenCanvas === 'function';
 
@@ -194,7 +221,7 @@
 
   const api = {
     MAX_SIDE, GRAY_TOLERANCE, SIGNATURE_SIZE, SAME_PICTURE, SAME_SHAPE, toHex, sampleSize, summarize, canSampleBlob, sampleBlob,
-    pictureArea, signature, compareSignatures, blobSignature, compareThumbnails,
+    pictureArea, signature, compareSignatures, blobSignature, compareThumbnails, LIST_THUMBNAIL, thumbnailBlob,
   };
 
   // A worker can't load script files from file://, so it is built from this source (see worker.js).

@@ -74,6 +74,7 @@
     loadingProgress: $('#loading-progress'),
     cancelBtn: $('#cancel-btn'),
     dragOverlay: $('#drag-overlay'),
+    backBtn: $('#back-to-list-btn'),
   };
 
   const state = {
@@ -89,6 +90,7 @@
     returnFocus: null,
     exportData: null,
     busy: false,
+    map: null,
   };
 
   /* ------------------------------------------------------------------ *
@@ -263,8 +265,29 @@
     return MD.analyze(buffer, { onStep, pause });
   }
 
-  async function handleFile(file, { pasted = false } = {}) {
+  /** One file opens straight into its results; several go to the list. */
+  function handleFiles(files, { pasted = false } = {}) {
+    const list = Array.from(files || []);
+    if (!list.length) return;
+    if (list.length === 1) {
+      batch.reset({ quiet: true });
+      els.backBtn.hidden = true;
+      handleFile(list[0], { pasted });
+      return;
+    }
+    leaveResults();
     clearError();
+    els.uploadSection.hidden = true;
+    els.intro.hidden = true;
+    batch.start(list);
+  }
+
+  async function handleFile(file, { pasted = false, fromBatch = false } = {}) {
+    clearError();
+    if (fromBatch) {
+      batch.hide();
+      els.backBtn.hidden = false;
+    }
     const problem = validateFile(file);
     if (problem) {
       showError(problem);
@@ -425,6 +448,13 @@
     announce(`Cleaned file downloaded as ${state.cleaned.name}. ${cleaned.removed.length} items removed.`);
   }
 
+  /** The offline map for this file's GPS data: built once per file, kept across re-renders. */
+  function gpsMap(gps) {
+    if (!window.PixelPeekMap) return null;
+    if (!state.map || state.map.gps !== gps) state.map = { gps, element: window.PixelPeekMap.createMap(gps) };
+    return state.map.element;
+  }
+
   /** The GPS notice's button: select "Remove location only" and go to the panel. */
   function goRemoveLocation() {
     Render.setRemoveOptions(Clean.optionsFor('location'));
@@ -446,10 +476,12 @@
     renderCards(file, result, model, pixels);
   }
 
-  function reset(message = 'Image removed. You can upload another image.') {
+  /** Clear the results of the file shown, without showing the start page. */
+  function leaveResults() {
     state.token++;
     state.file = null;
     state.exportData = null;
+    state.map = null;
     releasePreview();
     els.cards.replaceChildren();
     els.summaryBody.replaceChildren();
@@ -459,20 +491,72 @@
     releaseThumbnails();
     state.result = null;
     state.cleaned = null;
-    els.uploadSection.hidden = false;
-    els.intro.hidden = false;
-    clearError();
     if (state.busy) {
       analyzer.cancel();
       stopProgress();
     }
+  }
+
+  /** From a file's results back to the list of files. */
+  function backToList() {
+    leaveResults();
+    els.backBtn.hidden = true;
+    batch.show();
+    announce('Back to the list of files.');
+  }
+
+  function reset(message = 'Image removed. You can upload another image.') {
+    batch.reset({ quiet: true });
+    els.backBtn.hidden = true;
+    leaveResults();
+    els.uploadSection.hidden = false;
+    els.intro.hidden = false;
+    clearError();
     els.browseBtn.focus();
     announce(message);
   }
 
   function openPicker() {
-    if (!state.busy) els.fileInput.click();
+    if (!state.busy && !batch.busy) els.fileInput.click();
   }
+
+  /* ------------------------------------------------------------------ *
+   * Several files: the work batch-ui.js needs done
+   * ------------------------------------------------------------------ */
+  /** Analyze a file of a batch: in the worker, or on the page's thread in slices. */
+  async function readForBatch(file, isCancelled) {
+    try {
+      const result = await analyzer.analyze(file);
+      if (result) return result;
+    } catch (err) {
+      if (err.name !== 'WorkerFailed') throw err;
+    }
+    let since = performance.now();
+    const pause = () => {
+      if (isCancelled()) throw new MD.AnalysisCancelled();
+      if (performance.now() - since < SLICE_MS) return undefined;
+      return yieldToPage().then(() => {
+        since = performance.now();
+      });
+    };
+    const { buffer } = await window.PixelPeekReader.readForAnalysis(file, { isCancelled, pause });
+    return MD.analyze(buffer, { pause });
+  }
+
+  const batch = window.PixelPeekBatchUi.create({
+    read: readForBatch,
+    hidden: async (file) => {
+      const inWorker = await analyzer.hidden(file, []);
+      return inWorker ? inWorker.hidden : window.PixelPeekHidden.scanHidden(file);
+    },
+    thumbnail: (file) => analyzer.thumbnail(file),
+    clean: async (file, options) => (await analyzer.clean(file, options)) || Clean.cleanFile(new Uint8Array(await file.arrayBuffer()), options),
+    cancelWork: () => analyzer.cancel(),
+    open: (file) => handleFile(file, { fromBatch: true }),
+    download: downloadBlob,
+    pickFiles: openPicker,
+    reset: () => reset('Files removed. You can upload other images.'),
+  });
 
   /* ------------------------------------------------------------------ *
    * Event wiring
@@ -491,17 +575,18 @@
       openPicker();
     });
     els.fileInput.addEventListener('change', () => {
-      const file = els.fileInput.files && els.fileInput.files[0];
+      const files = Array.from(els.fileInput.files || []);
       // Browsers report a choice only when it changes: without clearing, the same file couldn't be picked again.
       els.fileInput.value = '';
-      if (file) handleFile(file);
+      handleFiles(files);
     });
+    els.backBtn.addEventListener('click', backToList);
     els.replaceBtn.addEventListener('click', openPicker);
     els.removeBtn.addEventListener('click', () => reset());
     els.errorDismiss.addEventListener('click', clearError);
     Render.renderRemoveOptions(Clean, syncPreset);
     syncPreset();
-    Render.setHandlers({ removeLocation: goRemoveLocation });
+    Render.setHandlers({ removeLocation: goRemoveLocation, gpsMap });
     els.cleanBtn.addEventListener('click', cleanCurrent);
     els.downloadCleanBtn.addEventListener('click', () => state.cleaned && downloadBlob(state.cleaned.blob, state.cleaned.name));
     els.cancelBtn.addEventListener('click', cancel);
@@ -509,6 +594,9 @@
       if (e.key === 'Escape' && state.busy) {
         e.preventDefault();
         cancel();
+      } else if (e.key === 'Escape' && batch.busy) {
+        e.preventDefault();
+        batch.cancel();
       }
     });
     els.brand.addEventListener('click', (e) => {
@@ -569,18 +657,16 @@
       dragDepth = 0;
       els.dragOverlay.hidden = true;
       els.dropzone.classList.remove('is-dragover');
-      const files = e.dataTransfer.files;
-      if (files.length > 1) toast('Multiple files dropped – inspecting the first one');
-      if (files.length) handleFile(files[0]);
+      handleFiles(e.dataTransfer.files);
     });
 
     // Paste an image from the clipboard (Ctrl/Cmd + V).
     document.addEventListener('paste', (e) => {
       const items = e.clipboardData ? Array.from(e.clipboardData.files || []) : [];
-      const img = items.find((f) => f.type.startsWith('image/'));
-      if (img) {
+      const images = items.filter((f) => f.type.startsWith('image/'));
+      if (images.length) {
         e.preventDefault();
-        handleFile(img, { pasted: true });
+        handleFiles(images, { pasted: true });
       }
     });
   }
