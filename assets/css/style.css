@@ -548,7 +548,7 @@ main.container { flex: 1; padding-top: 40px; padding-bottom: 56px; }
 /* ---------- Privacy: findings, hidden data, Remove metadata ---------- */
 .privacy-grid {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
   align-items: start;
   margin-bottom: 20px;
@@ -698,14 +698,10 @@ main.container { flex: 1; padding-top: 40px; padding-bottom: 56px; }
 .check-none .check-detail { color: var(--text-3); }
 .check-warn .check-detail { color: var(--text); font-weight: 600; }
 
-/* ---------- Export ---------- */
-.export-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  padding: 14px 18px 8px;
-}
-.export-note { padding: 0 18px 14px; color: var(--text-3); font-size: 12.5px; }
+/* ---------- Results actions: Remove metadata, export, layout ---------- */
+.results-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 20px; }
+.action-group { display: flex; flex-wrap: wrap; gap: 8px; }
+.results-actions .export-note { flex-basis: 100%; color: var(--text-3); font-size: 12.5px; }
 
 /* ---------- Raw tags ---------- */
 .raw-tags { border-top: 1px solid var(--border); }
@@ -916,7 +912,7 @@ main.container { flex: 1; padding-top: 40px; padding-bottom: 56px; }
   .kv-row dd { grid-column: 1; grid-row: 2; }
   .kv-row > .copy-btn,
   .kv-row > .copy-spacer { grid-column: 2; grid-row: 1 / span 2; opacity: 1; }
-  .export-actions { grid-template-columns: 1fr; }
+  .results-actions .action-group:first-child > .btn { flex: 1 1 auto; }
   .finding { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 16px; }
   .remove-body { padding: 12px 16px 16px; }
   .loading-panel { flex-wrap: wrap; }
@@ -1006,4 +1002,48 @@ main.container { flex: 1; padding-top: 40px; padding-bottom: 56px; }
   .batch-list td[data-label], .batch-list td[colspan] { grid-column: 3; font-size: 13px; }
   .batch-list td[data-label]::before { content: attr(data-label) ": "; color: var(--text-3); }
   .batch-list td:has(> .level) { grid-column: 3; }
+}
+
+/* ---------- The Remove metadata dialog ---------- */
+.clean-dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: min(760px, calc(100vh - 32px));
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+}
+.clean-dialog::backdrop { background: var(--overlay); }
+.clean-dialog[open] { display: flex; }
+.dialog-frame { display: flex; flex-direction: column; width: 100%; max-height: inherit; min-height: 0; }
+.dialog-header { padding: 18px 20px 12px; border-bottom: 1px solid var(--border-subtle); }
+.dialog-header h2 { font-size: 18px; font-weight: 700; }
+.dialog-header p { margin-top: 4px; color: var(--text-2); font-size: 13.5px; }
+.dialog-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 14px 20px; display: grid; gap: 12px; align-content: start; }
+.dialog-footer { display: flex; gap: 8px; justify-content: flex-end; padding: 12px 20px; border-top: 1px solid var(--border-subtle); background: var(--surface); }
+.preset-group { margin: 0; padding: 0; border: 0; display: grid; gap: 4px; min-width: 0; }
+.preset-group legend { padding: 0; margin-bottom: 6px; font-weight: 600; font-size: 13.5px; }
+.preset-option { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer; }
+.preset-option:has(input:checked) { border: 2px solid var(--text); padding: 7px 9px; background: var(--surface-2); }
+.preset-option input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--solid); }
+.customize { border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.customize > summary { padding: 9px 12px; font-weight: 600; font-size: 14px; cursor: pointer; }
+.customize[open] > summary { border-bottom: 1px solid var(--border-subtle); }
+.customize .remove-options { padding: 6px 4px; }
+.clean-preview { font-size: 14px; color: var(--text); overflow-wrap: anywhere; }
+.dialog-note { padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-2); font-size: 13.5px; }
+.clean-dialog progress { width: 100%; height: 8px; accent-color: var(--text); }
+.result-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.batch-clean-status:empty { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .clean-dialog[open] { animation: dialog-in 140ms ease-out; }
+  @keyframes dialog-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+}
+@media (max-width: 560px) {
+  /* On phones the dialog fills the screen, its buttons always at the bottom. */
+  .clean-dialog { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; }
+  .dialog-frame { height: 100%; }
+  .dialog-footer > .btn { flex: 1 1 0; }
 }

@@ -78,12 +78,6 @@
     privacyChecking: $('#privacy-checking'),
     privacyNote: $('#privacy-note'),
     hiddenData: $('#hidden-data'),
-    presets: $('#presets'),
-    removeOptions: $('#remove-options'),
-    removedList: $('#removed-list'),
-    cleanFindings: $('#clean-findings'),
-    cleanNote: $('#clean-note'),
-    cleanResult: $('#clean-result'),
   };
 
   /* ------------------------------------------------------------------ *
@@ -293,70 +287,9 @@
   }
 
   /** The preset buttons and option checkboxes; `onchange()` is called on every change. */
-  /**
-   * Preset buttons and option checkboxes in `presetsEl` and `optionsEl`;
-   * `onchange()` is called on every change. Returns { get, set, showPreset }.
-   */
-  function removeControls(Clean, presetsEl, optionsEl, onchange) {
-    presetsEl.replaceChildren(
-      ...Object.entries(Clean.PRESETS).map(([key, p]) => h('button', { type: 'button', class: 'btn preset', 'data-preset': key, 'aria-pressed': 'false', text: p.label })),
-    );
-    optionsEl.append(
-      ...Clean.OPTIONS.map((o) =>
-        h(
-          'label',
-          { class: 'option' },
-          h('input', { type: 'checkbox', name: 'remove', value: o.key, checked: o.on }),
-          h('span', { class: 'option-text' }, h('span', { class: 'option-label', text: o.label }), h('span', { class: 'option-hint', text: o.hint })),
-        ),
-      ),
-    );
-    const boxes = () => [...optionsEl.querySelectorAll('input[type=checkbox]')];
-    const controls = {
-      get: () => Object.fromEntries(boxes().map((b) => [b.value, b.checked])),
-      set(options) {
-        for (const b of boxes()) b.checked = !!options[b.value];
-      },
-      /** Mark the preset the options match. */
-      showPreset(preset) {
-        for (const b of presetsEl.querySelectorAll('[data-preset]')) b.setAttribute('aria-pressed', String(b.dataset.preset === preset));
-      },
-    };
-    presetsEl.addEventListener('click', (e) => {
-      const button = e.target.closest('[data-preset]');
-      if (!button) return;
-      controls.set(Clean.optionsFor(button.dataset.preset));
-      onchange();
-    });
-    optionsEl.addEventListener('change', onchange);
-    return controls;
-  }
-
-  /** The single file's Remove metadata panel. */
-  let mainControls = null;
-  function renderRemoveOptions(Clean, onchange) {
-    mainControls = removeControls(Clean, els.presets, els.removeOptions, onchange);
-  }
-  const getRemoveOptions = () => mainControls.get();
-  const setRemoveOptions = (options) => mainControls.set(options);
-  const showPreset = (preset) => mainControls.showPreset(preset);
-
   /** What the page does for buttons inside cards: { removeLocation() }. */
   const handlers = {};
   const setHandlers = (h2) => Object.assign(handlers, h2);
-
-  const MAX_LISTED = 12;
-  /** What cleaning removed, the bytes saved, and the cleaned file's own report. */
-  function renderCleanResult({ removed, saved }, report) {
-    const shown = removed.slice(0, MAX_LISTED).map((r) => h('li', { text: r }));
-    if (removed.length > MAX_LISTED) shown.push(h('li', { text: `and ${removed.length - MAX_LISTED} more` }));
-    shown.push(h('li', { class: 'saved', text: `${formatBytes(Math.max(0, saved))} smaller (${saved.toLocaleString('en-US')} bytes saved)` }));
-    els.removedList.replaceChildren(...shown);
-    els.cleanFindings.replaceChildren(...findingItems(report.findings));
-    const counts = countsLine(report);
-    els.cleanNote.textContent = `${counts}${counts.endsWith('.') ? '' : '.'} ${DISCLAIMER}`;
-    els.cleanResult.hidden = false;
-  }
 
   /* ------------------------------------------------------------------ *
    * Rendering
@@ -557,6 +490,6 @@
   global.PixelPeekRender = {
     ICONS, h, toast, announce, copyText, flashCopied, copyButton, card, kvRow, kvList, emptyState, notice,
     renderSummary, rawTagsDetails, renderCards, renderPreviewBadges, renderWarnings,
-    setHandlers, findingItems, countsLine, renderPrivacy, renderHidden, removeControls, renderRemoveOptions, getRemoveOptions, setRemoveOptions, showPreset, renderCleanResult,
+    setHandlers, findingItems, countsLine, renderPrivacy, renderHidden,
   };
 })(window);

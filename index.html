@@ -127,6 +127,7 @@
         </div>
       </div>
       <p class="batch-limit" id="batch-limit" role="status" hidden></p>
+      <p class="batch-limit" id="batch-memory-note" hidden></p>
 
       <div class="batch-progress" id="batch-progress" hidden>
         <p class="batch-progress-text" id="batch-progress-text" role="status" aria-live="polite"></p>
@@ -135,11 +136,13 @@
       </div>
 
       <div class="batch-toolbar" role="group" aria-label="Several files">
+        <button type="button" class="btn btn-primary" id="batch-clean-btn" aria-haspopup="dialog" disabled>Clean all…</button>
         <button type="button" class="btn" id="compare-btn" disabled>Compare selected</button>
         <button type="button" class="btn" id="batch-json-btn" disabled>Download all as JSON</button>
         <button type="button" class="btn" id="batch-csv-btn" disabled>Download CSV summary</button>
       </div>
       <p class="batch-hint" id="batch-hint">Select two or more files to compare them.</p>
+      <p class="clean-status batch-clean-status" id="batch-clean-status" role="status"></p>
 
       <div class="batch-table-wrap">
         <table class="batch-list" id="batch-list">
@@ -175,28 +178,6 @@
         </div>
       </article>
 
-      <article class="card remove-card batch-clean" id="batch-clean" aria-labelledby="batch-clean-title">
-        <header class="card-header">
-          <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></span>
-          <div class="card-heading">
-            <h3 id="batch-clean-title" tabindex="-1">Remove metadata from every file</h3>
-            <p class="card-subtitle">Cleaned files are saved together in one ZIP. TIFF, HEIC, AVIF and damaged files are skipped.</p>
-          </div>
-        </header>
-        <div class="remove-body">
-          <p class="batch-limit" id="batch-memory-note" hidden></p>
-          <div class="presets" role="group" aria-label="Presets for every file" id="batch-presets"></div>
-          <fieldset class="remove-options" id="batch-remove-options">
-            <legend>What to remove</legend>
-          </fieldset>
-          <button type="button" class="btn btn-primary" id="batch-clean-btn" disabled>Remove and download ZIP</button>
-          <p class="clean-status" id="batch-clean-status" role="status"></p>
-          <div class="batch-skipped" id="batch-skipped" hidden>
-            <h4 class="subsection-title">Skipped</h4>
-            <ul class="removed-list" id="batch-skipped-list"></ul>
-          </div>
-        </div>
-      </article>
     </section>
 
     <section id="results" class="results" aria-labelledby="results-title" aria-busy="false" hidden>
@@ -218,6 +199,26 @@
         </div>
       </div>
 
+      <div class="results-actions" role="group" aria-label="File actions">
+        <div class="action-group">
+          <button type="button" id="open-clean-btn" class="btn btn-primary" aria-haspopup="dialog">Remove metadata…</button>
+          <button type="button" id="copy-json-btn" class="btn">
+            <span class="btn-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></span>
+            Copy all as JSON
+          </button>
+          <button type="button" id="download-json-btn" class="btn">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1"/></svg>
+            Download JSON
+          </button>
+        </div>
+        <div class="action-group layout-actions">
+          <button type="button" id="expand-all-btn" class="btn btn-sm">Expand all</button>
+          <button type="button" id="collapse-all-btn" class="btn btn-sm">Collapse all</button>
+          <button type="button" id="reset-layout-btn" class="btn btn-sm">Reset layout</button>
+        </div>
+        <p class="export-note">Exports are made on your device and include GPS data if present. Use the copy icon on any row for a single value.</p>
+      </div>
+
       <div id="warnings" class="warnings" hidden></div>
 
       <!-- ============ Privacy: what the file reveals, and removing it ============ -->
@@ -233,33 +234,6 @@
           <ul class="findings" id="privacy-list"></ul>
           <p class="privacy-checking" id="privacy-checking" role="status"></p>
           <p class="privacy-note" id="privacy-note"></p>
-        </article>
-
-        <article class="card remove-card" id="remove-card" aria-labelledby="remove-title">
-          <header class="card-header">
-            <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></span>
-            <div class="card-heading">
-              <h3 id="remove-title" tabindex="-1">Remove metadata</h3>
-              <p class="card-subtitle">Only metadata is removed; the picture itself is copied exactly.</p>
-            </div>
-          </header>
-          <div class="remove-body">
-            <div class="presets" role="group" aria-label="Presets" id="presets"></div>
-            <fieldset class="remove-options" id="remove-options">
-              <legend>What to remove</legend>
-            </fieldset>
-            <p class="remove-unsupported" id="remove-unsupported" hidden></p>
-            <button type="button" class="btn btn-primary" id="clean-btn">Remove and download</button>
-            <p class="clean-status" id="clean-status" role="status"></p>
-            <div class="clean-result" id="clean-result" hidden>
-              <h4 class="subsection-title">Removed</h4>
-              <ul class="removed-list" id="removed-list"></ul>
-              <button type="button" class="btn" id="download-clean-btn">Download the cleaned file again</button>
-              <h4 class="subsection-title">What the cleaned file reveals</h4>
-              <ul class="findings" id="clean-findings"></ul>
-              <p class="privacy-note" id="clean-note"></p>
-            </div>
-          </div>
         </article>
       </div>
 
@@ -289,33 +263,55 @@
             </header>
             <div class="summary-body" id="summary-body"></div>
           </article>
-
-          <article class="card export-card" aria-labelledby="export-title">
-            <header class="card-header">
-              <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1"/></svg></span>
-              <div class="card-heading">
-                <h3 id="export-title">Export &amp; copy</h3>
-                <p class="card-subtitle">Use the copy icon on any row for a single value</p>
-              </div>
-            </header>
-            <div class="export-actions">
-              <button type="button" id="copy-json-btn" class="btn">
-                <span class="btn-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></span>
-                Copy all as JSON
-              </button>
-              <button type="button" id="download-json-btn" class="btn">
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1"/></svg>
-                Download JSON
-              </button>
-            </div>
-            <p class="export-note">Exports are generated on your device and include GPS data if present.</p>
-          </article>
         </aside>
 
         <div class="cards" id="cards"></div>
       </div>
     </section>
   </main>
+
+  <!-- ============ Remove metadata (one file, or every file of a batch) ============ -->
+  <dialog class="clean-dialog" id="clean-dialog" aria-labelledby="clean-dialog-title" aria-describedby="clean-dialog-desc">
+    <div class="dialog-frame">
+      <header class="dialog-header">
+        <h2 id="clean-dialog-title">Remove metadata</h2>
+        <p id="clean-dialog-desc">Only metadata is removed: the image itself isn't changed or re-compressed.</p>
+      </header>
+      <div class="dialog-body">
+        <div id="clean-choose">
+          <fieldset class="preset-group" id="clean-presets">
+            <legend>Preset</legend>
+          </fieldset>
+          <details class="customize" id="clean-customize">
+            <summary>Customize</summary>
+            <fieldset class="remove-options" id="clean-options">
+              <legend class="visually-hidden">What to remove</legend>
+            </fieldset>
+          </details>
+          <p class="clean-preview" id="clean-preview" aria-live="polite"></p>
+          <p class="dialog-note" id="clean-note" hidden></p>
+        </div>
+        <p class="clean-status" id="clean-status" role="status"></p>
+        <progress id="clean-progress" max="100" value="0" aria-labelledby="clean-status" hidden></progress>
+        <div class="clean-result" id="clean-result" hidden>
+          <h3 class="subsection-title">Removed</h3>
+          <ul class="removed-list" id="removed-list"></ul>
+          <div class="result-actions">
+            <button type="button" class="btn" id="download-clean-btn">Download again</button>
+            <button type="button" class="btn" id="view-clean-report-btn">View report of the cleaned file</button>
+          </div>
+        </div>
+        <div class="clean-skipped" id="clean-skipped" hidden>
+          <h3 class="subsection-title">Skipped</h3>
+          <ul class="removed-list" id="clean-skipped-list"></ul>
+        </div>
+      </div>
+      <footer class="dialog-footer">
+        <button type="button" class="btn btn-primary" id="clean-btn">Download clean copy</button>
+        <button type="button" class="btn" id="clean-cancel-btn">Cancel</button>
+      </footer>
+    </div>
+  </dialog>
 
   <footer class="site-footer">
     <div class="container footer-inner">
@@ -385,8 +381,9 @@
          32. worker.js            PixelPeekWorker    runs parsing and pixel checks in a worker
          33. render.js            PixelPeekRender    DOM: cards, rows, copy, toast
          34. map.js               PixelPeekMap       DOM: offline GPS map
-         35. batch-ui.js          PixelPeekBatchUi   DOM: file list, compare, clean all
-         36. app.js               (none)             DOM: upload, preview, events
+         35. clean-dialog.js      PixelPeekCleanDialog DOM: the Remove metadata dialog
+         36. batch-ui.js          PixelPeekBatchUi   DOM: file list, compare, clean all
+         37. app.js               (none)             DOM: upload, preview, events
        data/world.js (PixelPeekWorld, the offline map) is not listed: map.js loads it
        only when a file has GPS coordinates.
   -->
@@ -424,6 +421,7 @@
   <script src="assets/js/worker.js"></script>
   <script src="assets/js/render.js"></script>
   <script src="assets/js/map.js"></script>
+  <script src="assets/js/clean-dialog.js"></script>
   <script src="assets/js/batch-ui.js"></script>
   <script src="assets/js/app.js"></script>
 </body>

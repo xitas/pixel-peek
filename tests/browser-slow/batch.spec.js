@@ -44,7 +44,8 @@ test('reads, cleans and exports 200 files, and leaves out the 201st', async ({ p
   await expect(page.locator('#batch-rows tr')).toHaveCount(200);
   await expect(page.locator('#batch-rows .level-high')).toHaveCount(200);
 
-  const [zip] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.click('#batch-clean-btn')]);
+  await page.getByRole('button', { name: 'Clean all…' }).click();
+  const [zip] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.getByRole('button', { name: 'Download clean copies (ZIP)' }).click()]);
   const { bad, entries } = unzip(fs.readFileSync(/** @type {string} */ (await zip.path())));
   expect(bad).toBeNull();
   expect(entries).toHaveLength(200);

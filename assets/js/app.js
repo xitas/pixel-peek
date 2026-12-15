@@ -63,18 +63,12 @@
     loading: $('#loading'),
     loadingText: $('#loading-text'),
     hiddenData: $('#hidden-data'),
-    removeTitle: $('#remove-title'),
-    removeOptions: $('#remove-options'),
-    removeUnsupported: $('#remove-unsupported'),
-    cleanBtn: $('#clean-btn'),
-    cleanStatus: $('#clean-status'),
-    cleanResult: $('#clean-result'),
-    downloadCleanBtn: $('#download-clean-btn'),
     loadingStep: $('#loading-step'),
     loadingProgress: $('#loading-progress'),
     cancelBtn: $('#cancel-btn'),
     dragOverlay: $('#drag-overlay'),
     backBtn: $('#back-to-list-btn'),
+    openCleanBtn: $('#open-clean-btn'),
   };
 
   const state = {
@@ -360,8 +354,9 @@
     state.checks = checks;
     Render.renderPrivacy(Privacy.privacyReport(result, checks));
     Render.renderHidden(result, checks, state.thumbUrls);
-    els.cleanBtn.disabled = !Clean.CLEANABLE.includes(result.kind);
     els.results.setAttribute('aria-busy', 'false');
+    // An open dialog can now preview unknown segments and data after the end, and clean.
+    if (dialog.isOpen && state.dialogFile === file) dialog.update(fileRequestText());
   }
 
   /* ------------------------------------------------------------------ *
@@ -381,7 +376,7 @@
     state.thumbUrls = [];
   }
 
-  /** The first report, while the hidden-data checks run, and the panel for this file. */
+  /** The first report, while the hidden-data checks run. */
   function startPrivacy(file, result) {
     state.result = result;
     state.checks = {};
@@ -390,62 +385,55 @@
     state.thumbUrls = result.thumbnails.map((t) => URL.createObjectURL(new Blob([t.bytes], { type: t.mime || 'image/jpeg' })));
     Render.renderPrivacy(Privacy.privacyReport(result));
     els.hiddenData.replaceChildren();
-    els.cleanResult.hidden = true;
-    els.cleanStatus.textContent = '';
-    const cleanable = Clean.CLEANABLE.includes(result.kind);
-    els.removeUnsupported.hidden = cleanable;
-    els.removeUnsupported.textContent = cleanable ? '' : `${Clean.notCleanable(result.kind, result.format)}.`;
-    els.removeOptions.disabled = !cleanable;
-    els.cleanBtn.disabled = true; // until the checks finish
   }
 
-  function syncPreset() {
-    Render.showPreset(Clean.presetOf(Render.getRemoveOptions()));
+  /** The parts of the dialog's request that change while the file's checks run. */
+  function fileRequestText() {
+    const result = state.result;
+    const why = Clean.notCleanable(result.kind, result.format);
+    const checking = state.checks.hidden === undefined;
+    return {
+      note: why ? `${why}.` : null,
+      blocked: why ? `${why}.` : checking ? 'Checking the file for hidden data first…' : null,
+      describe: (options) => Clean.previewRemoval(result, options, state.checks).text,
+    };
   }
 
-  /** Clean the current file, download the result and show what the cleaned file still reveals. */
-  async function cleanCurrent() {
+  /** Open the Remove metadata dialog for the file shown, with `preset` chosen if given. */
+  function openCleanDialog(opener, preset = null) {
     const file = state.file;
-    if (!file || els.cleanBtn.disabled) return;
+    if (!file || !state.result) return;
+    state.dialogFile = file;
+    dialog.open({ opener, mode: 'file', preset, ...fileRequestText(), run: (options, ui) => cleanCurrent(file, options, ui) });
+  }
+
+  /** Clean the file, download the copy, and show what was removed in the dialog. */
+  async function cleanCurrent(file, options, ui) {
     const token = state.token;
-    const options = Render.getRemoveOptions();
-    els.cleanBtn.disabled = true;
-    els.cleanResult.hidden = true;
-    els.cleanStatus.textContent = 'Removing metadata…';
+    ui.status('Removing metadata…');
     let cleaned;
     try {
       cleaned = await analyzer.clean(file, options);
-      if (!cleaned) {
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        cleaned = await Clean.cleanFile(bytes, options);
-      }
+      if (!cleaned) cleaned = await Clean.cleanFile(new Uint8Array(await file.arrayBuffer()), options);
     } catch (err) {
       if (token !== state.token) return;
-      els.cleanBtn.disabled = false;
-      els.cleanStatus.textContent = err.name === 'CleanRefused' ? err.message : `The file couldn't be cleaned (${err.message}).`;
+      ui.status(err.name === 'CleanRefused' ? err.message : `The file couldn't be cleaned (${err.message}).`);
       return;
     }
     if (token !== state.token) return;
     const blob = new Blob([cleaned.bytes], { type: state.result.mime });
-    state.cleaned = { blob, name: Clean.cleanName(file.name) };
-    downloadBlob(blob, state.cleaned.name);
-    els.cleanStatus.textContent = `Downloaded ${state.cleaned.name}. Checking the cleaned file…`;
-
-    // The cleaned file, read again from scratch, so the report shows what really is in it.
-    let report;
-    try {
-      const result = await parse(blob, token, null);
-      const checks = await checkHidden(blob, result);
-      report = Privacy.privacyReport(result, checks);
-    } catch (err) {
-      if (token !== state.token) return;
-      report = null;
-    }
-    if (token !== state.token) return;
-    els.cleanBtn.disabled = false;
-    els.cleanStatus.textContent = `Downloaded ${state.cleaned.name}.`;
-    if (report) Render.renderCleanResult(cleaned, report);
-    announce(`Cleaned file downloaded as ${state.cleaned.name}. ${cleaned.removed.length} items removed.`);
+    const name = Clean.cleanName(file.name);
+    state.cleaned = { blob, name };
+    downloadBlob(blob, name);
+    ui.status(`Downloaded ${name}.`);
+    const fromBatch = !els.backBtn.hidden;
+    ui.result({
+      removed: cleaned.removed,
+      saved: cleaned.saved,
+      onDownload: () => downloadBlob(blob, name),
+      // The cleaned file, read again from scratch, so its report shows what really is in it.
+      onViewReport: () => handleFile(new File([blob], name, { type: blob.type, lastModified: Date.now() }), { fromBatch }),
+    });
   }
 
   /** The offline map for this file's GPS data: built once per file, kept across re-renders. */
@@ -455,13 +443,9 @@
     return state.map.element;
   }
 
-  /** The GPS notice's button: select "Remove location only" and go to the panel. */
-  function goRemoveLocation() {
-    Render.setRemoveOptions(Clean.optionsFor('location'));
-    syncPreset();
-    els.removeTitle.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
-    els.removeTitle.focus({ preventScroll: true });
-    announce('Remove location only is selected. Use Remove and download to save a copy without the location.');
+  /** The GPS notice's button: the dialog, with Remove location only chosen. */
+  function goRemoveLocation(e) {
+    openCleanDialog(e && e.currentTarget, 'location');
   }
 
   /** Render the results; `pixels` is undefined while they are still being checked. */
@@ -543,7 +527,10 @@
     return MD.analyze(buffer, { pause });
   }
 
+  const dialog = window.PixelPeekCleanDialog.create();
+
   const batch = window.PixelPeekBatchUi.create({
+    dialog,
     read: readForBatch,
     hidden: async (file) => {
       const inWorker = await analyzer.hidden(file, []);
@@ -584,11 +571,8 @@
     els.replaceBtn.addEventListener('click', openPicker);
     els.removeBtn.addEventListener('click', () => reset());
     els.errorDismiss.addEventListener('click', clearError);
-    Render.renderRemoveOptions(Clean, syncPreset);
-    syncPreset();
     Render.setHandlers({ removeLocation: goRemoveLocation, gpsMap });
-    els.cleanBtn.addEventListener('click', cleanCurrent);
-    els.downloadCleanBtn.addEventListener('click', () => state.cleaned && downloadBlob(state.cleaned.blob, state.cleaned.name));
+    els.openCleanBtn.addEventListener('click', () => openCleanDialog(els.openCleanBtn));
     els.cancelBtn.addEventListener('click', cancel);
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && state.busy) {

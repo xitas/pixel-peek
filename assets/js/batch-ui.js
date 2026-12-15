@@ -36,6 +36,7 @@
    * @param {(blob: Blob, name: string) => void} deps.download
    * @param {() => void} deps.pickFiles  open the file picker
    * @param {() => void} deps.reset  back to the start page
+   * @param {object} deps.dialog  the Remove metadata dialog (clean-dialog.js)
    */
   function create(deps) {
     const els = {
@@ -60,14 +61,10 @@
       cleanBtn: $('#batch-clean-btn'),
       cleanStatus: $('#batch-clean-status'),
       memoryNote: $('#batch-memory-note'),
-      skipped: $('#batch-skipped'),
-      skippedList: $('#batch-skipped-list'),
       addBtn: $('#batch-add-btn'),
       clearBtn: $('#batch-clear-btn'),
     };
-    const state = { entries: [], token: 0, busy: false, lastOpened: null };
-    const controls = R.removeControls(Clean, $('#batch-presets'), $('#batch-remove-options'), () => controls.showPreset(Clean.presetOf(controls.get())));
-    controls.showPreset(Clean.presetOf(controls.get()));
+    const state = { entries: [], token: 0, busy: false, lastOpened: null, memoryWarning: null };
 
     /* ---------------- progress ---------------- */
     function startWork(text) {
@@ -163,9 +160,10 @@
       const { files: taken, message } = Batch.takeBatch(files);
       els.limit.hidden = !message;
       els.limit.textContent = message || '';
-      const warning = Batch.memoryWarning(taken.reduce((n, f) => n + f.size, 0), canStream());
-      els.memoryNote.hidden = !warning;
-      els.memoryNote.textContent = warning || '';
+      state.memoryWarning = Batch.memoryWarning(taken.reduce((n, f) => n + f.size, 0), canStream());
+      // Said on the page before cleaning, and again in the dialog.
+      els.memoryNote.hidden = !state.memoryWarning;
+      els.memoryNote.textContent = state.memoryWarning || '';
       state.entries = taken.map((file) => ({ file, result: null, report: null, row: null, done: false, problem: null, selected: false }));
       els.rows.replaceChildren(...state.entries.map(renderRow));
       els.title.textContent = V.plural(taken.length, 'file');
@@ -272,25 +270,35 @@
       }
     }
 
-    async function cleanAll() {
-      const options = controls.get();
-      if (!Clean.ALL.some((k) => options[k])) {
-        els.cleanStatus.textContent = 'Nothing is selected to remove.';
-        return;
-      }
-      els.skipped.hidden = true;
+    /** The Remove metadata dialog, for every file. */
+    function openCleanDialog() {
+      deps.dialog.open({
+        opener: els.cleanBtn,
+        mode: 'batch',
+        describe: (options) => Clean.previewRemoval(null, options).text,
+        note: ['Cleaned files are saved together in one ZIP. TIFF, HEIC, AVIF and damaged files are skipped, with the reasons in skipped.txt.', state.memoryWarning].filter(Boolean).join(' '),
+        run: cleanAll,
+        cancel,
+      });
+    }
+
+    async function cleanAll(options, ui) {
       els.cleanStatus.textContent = '';
+      const report = (text) => {
+        ui.status(text);
+        els.cleanStatus.textContent = text;
+      };
       // Where the browser allows, the ZIP is written to the chosen file as each file is cleaned.
       let target = null;
       if (canStream()) {
         try {
           target = await chooseTarget();
         } catch (err) {
-          els.cleanStatus.textContent = `The ZIP couldn't be saved there (${err.message}).`;
+          report(`The ZIP couldn't be saved there (${err.message}).`);
           return;
         }
         if (!target) {
-          els.cleanStatus.textContent = 'No file was chosen, so nothing was cleaned.';
+          report('No file was chosen, so nothing was cleaned.');
           return;
         }
       }
@@ -307,6 +315,7 @@
         if (token !== state.token) return stopped();
         i++;
         showProgress(i - 1, todo.length, `Cleaning ${i} of ${todo.length}: ${entry.file.name}`);
+        ui.progress(i - 1, todo.length, `Cleaning ${i} of ${todo.length}: ${entry.file.name}`);
         const why = !entry.result ? entry.problem || "It couldn't be read." : Clean.notCleanable(entry.result.kind, entry.result.format);
         if (why) {
           skipped.push({ name: entry.file.name, reason: why.endsWith('.') ? why : `${why}.` });
@@ -346,13 +355,11 @@
         failure = err;
       }
       stopWork();
-      els.skippedList.replaceChildren(...skipped.map((s) => h('li', {}, h('span', { class: 'skipped-name', text: s.name }), h('span', { text: `: ${s.reason}` }))));
-      els.skipped.hidden = !skipped.length;
       const what = `${V.plural(cleanedCount, 'cleaned file')}${skipped.length ? `, ${skipped.length} skipped (listed below and in skipped.txt)` : ''}`;
-      if (failure) els.cleanStatus.textContent = `The ZIP couldn't be saved (${failure.message}).`;
-      else if (saved) els.cleanStatus.textContent = target ? `Saved ${target.name}: ${what}.` : `Downloaded ${ZIP_NAME}: ${what}.`;
-      else els.cleanStatus.textContent = `No file could be cleaned, so nothing was ${target ? 'saved' : 'downloaded'}. The reasons are listed below.`;
-      announce(els.cleanStatus.textContent);
+      if (failure) report(`The ZIP couldn't be saved (${failure.message}).`);
+      else if (saved) report(target ? `Saved ${target.name}: ${what}.` : `Downloaded ${ZIP_NAME}: ${what}.`);
+      else report(`No file could be cleaned, so nothing was ${target ? 'saved' : 'downloaded'}. The reasons are listed below.`);
+      if (!failure) ui.skipped(skipped);
     }
 
     /* ---------------- exports ---------------- */
@@ -393,9 +400,9 @@
       els.rows.replaceChildren();
       els.compare.hidden = true;
       els.compareTable.replaceChildren();
-      els.skipped.hidden = true;
       els.cleanStatus.textContent = '';
       els.limit.hidden = true;
+      els.memoryNote.hidden = true;
       els.section.hidden = true;
       syncButtons();
       if (!quiet) announce('Files removed.');
@@ -408,7 +415,7 @@
       els.compare.hidden = true;
       els.compareBtn.focus();
     });
-    els.cleanBtn.addEventListener('click', cleanAll);
+    els.cleanBtn.addEventListener('click', openCleanDialog);
     els.jsonBtn.addEventListener('click', downloadJson);
     els.csvBtn.addEventListener('click', downloadCsv);
     els.addBtn.addEventListener('click', () => deps.pickFiles());
