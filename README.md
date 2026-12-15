@@ -13,6 +13,12 @@ python -m http.server
 
 No build step, no backend, no external requests.
 
+## Map and several files
+
+Files with GPS coordinates show an **offline map**: country shapes drawn as SVG, a marker at the location with the direction the camera faced, three zoom levels (buttons, + and − keys, double-click), the country found by checking which shape holds the point, and the coordinates to copy as decimal degrees, degrees-minutes-seconds or a `geo:` link. No map tiles are loaded. "Open in OpenStreetMap" is a plain link that sends the coordinates only when you click it.
+
+**Several files** can be chosen, dropped or pasted at once (up to 200 files and 2 GB). They're read one at a time and listed with a thumbnail, the highest privacy level and key details. You can open any file's full results, compare two or more side by side (with an option to show only the differences), remove metadata from all of them into one ZIP (files that can't be cleaned are listed in `skipped.txt`), and export everything as JSON or a CSV summary. A single file still opens straight into its results.
+
 ## Privacy
 
 The **What this file reveals** card lists what a file can tell about the person who made it, each marked High, Medium or Info: GPS location, serial numbers, names, dates, camera, software and edit history, comments, embedded thumbnails (and whether they show a different picture, for example before a crop), extra images, data after the end of the image and unrecognized data. It never calls a file safe: these checks look for common metadata only.
@@ -25,6 +31,7 @@ The **What this file reveals** card lists what a file can tell about the person 
 index.html                     Markup, Content-Security-Policy, theme script and the script load order
 assets/css/style.css           Styles (responsive, light and dark theme)
 assets/img/logo.svg            Logo / favicon
+assets/data/world.js           Offline world map (Natural Earth), loaded only for files with GPS
 assets/js/                     Plain scripts, loaded in this order; each defines one global
   bytes.js                     PixelPeekBytes     Byte, text and number helpers, size-capped inflate
   tiff.js                      PixelPeekTiff      TIFF/IFD reader with entry, array and page limits
@@ -44,6 +51,9 @@ assets/js/                     Plain scripts, loaded in this order; each defines
   pixels.js                    PixelPeekPixels    Opaque, gray and average color checks; thumbnail comparison
   hidden.js                    PixelPeekHidden    Data after the end of the image, unknown segments and chunks
   privacy.js                   PixelPeekPrivacy   What a file reveals: High, Medium and Info findings
+  geo.js                       PixelPeekGeo       Map projection, country lookup, coordinate formats
+  zip.js                       PixelPeekZip       ZIP writer (files stored without compression)
+  batch.js                     PixelPeekBatch     Several files: limits, list rows, compare, CSV
   clean/exif.js                PixelPeekCleanExif Removes EXIF tags in place
   clean/xmp.js                 PixelPeekCleanXmp  Removes XMP properties
   clean/iptc.js                PixelPeekCleanIptc Removes IPTC fields, rebuilds Photoshop data
@@ -53,13 +63,15 @@ assets/js/                     Plain scripts, loaded in this order; each defines
   view.js                      PixelPeekView      Validation, card rows, summary and JSON export models
   worker.js                    PixelPeekWorker    Reads, parses and cleans files in a background worker
   render.js                    PixelPeekRender    Cards, rows, copy buttons, toast (DOM)
+  map.js                       PixelPeekMap       The offline GPS map (DOM)
+  batch-ui.js                  PixelPeekBatchUi   File list, compare, clean all, exports (DOM)
   app.js                       –                  Upload, drag and drop, paste, preview, events (DOM)
 tests/unit/                    Node unit tests
 tests/slow/                    Fuzzing, large files, exiftool comparison
 tests/browser/                 Playwright tests (Chromium and Firefox, file:// and server)
 tests/browser-slow/            Browser tests with large files (part of npm run test:slow)
 tests/helpers/                 Test image builders and the shared test corpus
-tools/                         Local test server and the golden before/after check
+tools/                         Local test server, the golden before/after check, and build-world.js (the map data)
 ```
 
 Everything up to `worker.js` is pure (no DOM) and also runs in Node.
@@ -68,7 +80,7 @@ Files are read and parsed in a Web Worker, so the page never freezes. A page ope
 
 ## Tests
 
-Test images are generated at test time; no image files are committed.
+Test images are generated at test time; no image files are committed. The ZIP tests read archives with Python's `zipfile` module, so Python 3 must be installed.
 
 ```
 npm install
@@ -91,6 +103,10 @@ npm run test:browser     # Chromium and Firefox, from file:// and a local server
 | HEIC, HEIF, AVIF | ftyp brands, primary item, items and their data (every iloc construction method), ispe, colr (nclx, ICC), irot, imir, pixi, hvcC / av1C, grids, thumbnails, depth maps and other auxiliary images, Exif and XMP items |
 
 IPTC text is UTF-8 when its character set field says so, and Latin-1 otherwise. Maker notes aren't decoded; when they're present, PixelPeek says so instead of guessing. Most browsers can't show HEIC images (Safari can); their metadata is read all the same. A page-level Content-Security-Policy (`connect-src 'none'`) prevents any network transmission.
+
+## Credits
+
+The world map is made with [Natural Earth](https://www.naturalearthdata.com/) data (1:110m Admin 0 countries), which is in the public domain. `tools/build-world.js` turns it into `assets/data/world.js` (80.6 KB, 32 KB gzipped).
 
 ## License
 
