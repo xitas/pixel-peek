@@ -20,6 +20,8 @@
   const Render = window.PixelPeekRender;
   const Privacy = window.PixelPeekPrivacy;
   const Clean = window.PixelPeekClean;
+  const Settings = window.PixelPeekSettings;
+  const store = Settings.pageStorage();
 
   const PREVIEW_TIMEOUT = 15000;
   // How long the page's own thread may parse before it lets the page respond.
@@ -69,6 +71,9 @@
     dragOverlay: $('#drag-overlay'),
     backBtn: $('#back-to-list-btn'),
     openCleanBtn: $('#open-clean-btn'),
+    expandAllBtn: $('#expand-all-btn'),
+    collapseAllBtn: $('#collapse-all-btn'),
+    resetLayoutBtn: $('#reset-layout-btn'),
   };
 
   const state = {
@@ -546,6 +551,35 @@
   });
 
   /* ------------------------------------------------------------------ *
+   * Layout: which cards are open, remembered (names only, see settings.js)
+   * ------------------------------------------------------------------ */
+  let openCards = new Set(Settings.loadCards(store));
+  Render.setLayout({
+    isOpen: (key) => openCards.has(key),
+    toggled(key, open) {
+      if (open) openCards.add(key);
+      else openCards.delete(key);
+      Settings.saveCards(store, [...openCards]);
+    },
+  });
+
+  function setAllCards(open) {
+    openCards = new Set(open ? Settings.CARDS : []);
+    Settings.saveCards(store, [...openCards]);
+    Render.setAllCards(open);
+    announce(open ? 'All cards expanded.' : 'All cards collapsed.');
+  }
+
+  /** Back to the default cards and columns. */
+  function resetLayout() {
+    Settings.resetLayout(store);
+    openCards = new Set(Settings.loadCards(store));
+    Render.setAllCards((key) => openCards.has(key));
+    if (batch.resetColumns) batch.resetColumns();
+    announce('Layout reset: the privacy report, summary, basic information and GPS are open, and every column is shown.');
+  }
+
+  /* ------------------------------------------------------------------ *
    * Event wiring
    * ------------------------------------------------------------------ */
   function hasFiles(e) {
@@ -573,6 +607,11 @@
     els.errorDismiss.addEventListener('click', clearError);
     Render.setHandlers({ removeLocation: goRemoveLocation, gpsMap });
     els.openCleanBtn.addEventListener('click', () => openCleanDialog(els.openCleanBtn));
+    Render.collapsible($('#privacy-card'), 'privacy');
+    Render.collapsible($('#card-summary'), 'summary');
+    els.expandAllBtn.addEventListener('click', () => setAllCards(true));
+    els.collapseAllBtn.addEventListener('click', () => setAllCards(false));
+    els.resetLayoutBtn.addEventListener('click', resetLayout);
     els.cancelBtn.addEventListener('click', cancel);
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && state.busy) {

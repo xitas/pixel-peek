@@ -103,6 +103,9 @@ test('works with the keyboard only', async ({ page }) => {
   await page.keyboard.press('Tab');
   await expect(page.locator('#remove-btn')).toBeFocused();
 
+  // The EXIF card starts folded: unfold it from its title, then open the raw tags.
+  await page.locator('#card-exif .card-toggle').focus();
+  await page.keyboard.press('Enter');
   const details = page.locator('#card-exif details.raw-tags');
   await details.locator('summary').focus();
   await page.keyboard.press('Enter');

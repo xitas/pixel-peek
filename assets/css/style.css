@@ -1047,3 +1047,35 @@ main.container { flex: 1; padding-top: 40px; padding-bottom: 56px; }
   .dialog-frame { height: 100%; }
   .dialog-footer > .btn { flex: 1 1 0; }
 }
+
+/* ---------- Foldable cards ---------- */
+.card-header { position: relative; }
+.card-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+/* The whole header folds and unfolds the card. */
+.card-toggle::after { content: ''; position: absolute; inset: 0; }
+.card-toggle:focus-visible { outline: none; }
+.card-header:has(.card-toggle:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: var(--radius) var(--radius) 0 0; }
+.card-title-text { flex: 1; min-width: 0; }
+.card-chevron { display: inline-flex; color: var(--text-3); }
+.card-toggle[aria-expanded="false"] .card-chevron { transform: rotate(-90deg); }
+.card-header:hover .card-chevron { color: var(--text); }
+.card-hint { display: none; color: var(--text-2); font-size: 12.5px; overflow-wrap: anywhere; }
+.card[data-open="false"] .card-hint:not(:empty) { display: block; }
+.card[data-open="false"] .card-subtitle { display: none; }
+.card[data-open="false"] > .card-header { border-bottom: 0; }
+.card[data-open="false"] .badge { position: relative; }
+@media (prefers-reduced-motion: no-preference) {
+  .card-chevron { transition: transform 120ms ease-out; }
+}
