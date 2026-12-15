@@ -203,7 +203,7 @@
        * (null where the worker can't decode images). Null if no worker can run it.
        */
       hidden: (file, thumbnails) =>
-        run({ type: 'hidden', file, thumbnails: thumbnails.map((t) => ({ source: t.source, bytes: t.bytes })) }).then((reply) => reply && { hidden: reply.hidden, thumbnails: reply.thumbnails }),
+        run({ type: 'hidden', file, thumbnails: thumbnails.map((t) => ({ source: t.source, bytes: t.bytes, mime: t.mime })) }).then((reply) => reply && { hidden: reply.hidden, thumbnails: reply.thumbnails }),
       /** { bytes, removed, saved } for the cleaned file, or null if no worker can run it. Refusals reject as CleanRefused. */
       clean: (file, options) => run({ type: 'clean', file, options }).then((reply) => reply && { bytes: reply.bytes, removed: reply.removed, saved: reply.saved }),
       /** Stop the running job, if any, and have a fresh worker ready. */
