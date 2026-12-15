@@ -13,7 +13,7 @@
   'use strict';
 
   const {
-    LARGE_FILE_SIZE, formatBytes, hasValue, hasExif, plural, summaryModel
+    LARGE_FILE_SIZE, formatBytes, hasValue, hasExif, plural, summaryModel, cameraName
   } = global.PixelPeekView;
 
   /* ------------------------------------------------------------------ *
@@ -22,7 +22,9 @@
   const svg = (paths) =>
     `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`;
 
+  const CHEVRON_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
   const ICONS = {
+    chevron: CHEVRON_ICON,
     copy: svg('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>'),
     check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
     file: svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>'),
@@ -78,12 +80,6 @@
     privacyChecking: $('#privacy-checking'),
     privacyNote: $('#privacy-note'),
     hiddenData: $('#hidden-data'),
-    presets: $('#presets'),
-    removeOptions: $('#remove-options'),
-    removedList: $('#removed-list'),
-    cleanFindings: $('#clean-findings'),
-    cleanNote: $('#clean-note'),
-    cleanResult: $('#clean-result'),
   };
 
   /* ------------------------------------------------------------------ *
@@ -168,8 +164,67 @@
   /* ------------------------------------------------------------------ *
    * Card building blocks
    * ------------------------------------------------------------------ */
-  function card({ id, title, icon, subtitle, badge, wide, children }) {
-    return h(
+  /**
+   * Which cards are open: set by app.js, from the remembered layout.
+   * { isOpen(key) → boolean, toggled(key, open) } (key: 'exif' for #card-exif).
+   */
+  const layout = { isOpen: () => true, toggled: () => {} };
+  const setLayout = (l) => Object.assign(layout, l);
+
+  /** Open or fold a card, as its button says. */
+  function setCardOpen(article, open) {
+    const toggle = article.querySelector(':scope > .card-header .card-toggle');
+    const body = article.querySelector(':scope > .card-body');
+    if (!toggle || !body) return;
+    toggle.setAttribute('aria-expanded', String(open));
+    body.hidden = !open;
+    article.dataset.open = String(open);
+  }
+
+  /**
+   * Make a card foldable: its title becomes a button (with a chevron and
+   * aria-expanded) that shows or hides everything below the header. While
+   * folded, `hint` shows in place of the subtitle. A native button, so Enter
+   * and Space work.
+   */
+  function collapsible(article, key, hint = '') {
+    const header = article.querySelector(':scope > .card-header');
+    const heading = header.querySelector('h3');
+    let body = article.querySelector(':scope > .card-body');
+    if (!body) {
+      body = h('div', { class: 'card-body', id: `${article.id || `card-${key}`}-body` });
+      body.append(...[...article.children].filter((c) => c !== header));
+      article.append(body);
+      const toggle = h('button', { type: 'button', class: 'card-toggle', 'aria-controls': body.id }, h('span', { class: 'card-title-text', text: heading.textContent }), h('span', { class: 'card-chevron', icon: 'chevron' }));
+      toggle.addEventListener('click', () => {
+        const open = toggle.getAttribute('aria-expanded') !== 'true';
+        setCardOpen(article, open);
+        layout.toggled(key, open);
+      });
+      heading.replaceChildren(toggle);
+      const hintEl = h('p', { class: 'card-hint' });
+      header.querySelector('.card-heading').append(hintEl);
+    }
+    article.dataset.card = key;
+    setHint(article, hint);
+    setCardOpen(article, layout.isOpen(key));
+    return article;
+  }
+
+  function setHint(article, hint) {
+    const el = article.querySelector(':scope > .card-header .card-hint');
+    if (el) el.textContent = hint || '';
+  }
+
+  /** Open or fold every card on the page. */
+  function setAllCards(open) {
+    for (const article of document.querySelectorAll('#results article[data-card]')) {
+      setCardOpen(article, typeof open === 'function' ? open(article.dataset.card) : open);
+    }
+  }
+
+  function card({ id, title, icon, subtitle, badge, wide, hint, children }) {
+    const article = h(
       'article',
       { class: `card${wide ? ' card-wide' : ''}`, id, 'aria-labelledby': `${id}-title` },
       h(
@@ -181,6 +236,7 @@
       ),
       children,
     );
+    return collapsible(article, id.replace(/^card-/, ''), hint);
   }
 
 
@@ -242,6 +298,7 @@
 
   function renderPrivacy(report) {
     els.privacySummary.textContent = countsLine(report);
+    setHint(document.querySelector('#privacy-card'), countsLine(report));
     els.privacyList.replaceChildren(...findingItems(report.findings));
     els.privacyChecking.textContent = report.checking ? 'Checking for hidden data…' : '';
     els.privacyNote.textContent = DISCLAIMER;
@@ -289,80 +346,26 @@
       els.hiddenData.replaceChildren();
       return;
     }
-    els.hiddenData.replaceChildren(card({ id: 'card-hidden', title: 'Hidden data', icon: 'image', subtitle: 'Thumbnails, extra images and data stored out of sight', wide: true, children: parts }));
+    const hint = [
+      result.thumbnails.length && plural(result.thumbnails.length, 'thumbnail'),
+      (result.multiPicture || []).length > 1 && plural(result.multiPicture.length - 1, 'extra image'),
+      checks.hidden && checks.hidden.trailing && 'data after the end',
+      checks.hidden && checks.hidden.unknown.length && plural(checks.hidden.unknown.length, 'unrecognized segment'),
+    ].filter(Boolean).join(' · ');
+    els.hiddenData.replaceChildren(card({ id: 'card-hidden', title: 'Hidden data', icon: 'image', subtitle: 'Thumbnails, extra images and data stored out of sight', wide: true, hint, children: parts }));
   }
 
   /** The preset buttons and option checkboxes; `onchange()` is called on every change. */
-  /**
-   * Preset buttons and option checkboxes in `presetsEl` and `optionsEl`;
-   * `onchange()` is called on every change. Returns { get, set, showPreset }.
-   */
-  function removeControls(Clean, presetsEl, optionsEl, onchange) {
-    presetsEl.replaceChildren(
-      ...Object.entries(Clean.PRESETS).map(([key, p]) => h('button', { type: 'button', class: 'btn preset', 'data-preset': key, 'aria-pressed': 'false', text: p.label })),
-    );
-    optionsEl.append(
-      ...Clean.OPTIONS.map((o) =>
-        h(
-          'label',
-          { class: 'option' },
-          h('input', { type: 'checkbox', name: 'remove', value: o.key, checked: o.on }),
-          h('span', { class: 'option-text' }, h('span', { class: 'option-label', text: o.label }), h('span', { class: 'option-hint', text: o.hint })),
-        ),
-      ),
-    );
-    const boxes = () => [...optionsEl.querySelectorAll('input[type=checkbox]')];
-    const controls = {
-      get: () => Object.fromEntries(boxes().map((b) => [b.value, b.checked])),
-      set(options) {
-        for (const b of boxes()) b.checked = !!options[b.value];
-      },
-      /** Mark the preset the options match. */
-      showPreset(preset) {
-        for (const b of presetsEl.querySelectorAll('[data-preset]')) b.setAttribute('aria-pressed', String(b.dataset.preset === preset));
-      },
-    };
-    presetsEl.addEventListener('click', (e) => {
-      const button = e.target.closest('[data-preset]');
-      if (!button) return;
-      controls.set(Clean.optionsFor(button.dataset.preset));
-      onchange();
-    });
-    optionsEl.addEventListener('change', onchange);
-    return controls;
-  }
-
-  /** The single file's Remove metadata panel. */
-  let mainControls = null;
-  function renderRemoveOptions(Clean, onchange) {
-    mainControls = removeControls(Clean, els.presets, els.removeOptions, onchange);
-  }
-  const getRemoveOptions = () => mainControls.get();
-  const setRemoveOptions = (options) => mainControls.set(options);
-  const showPreset = (preset) => mainControls.showPreset(preset);
-
   /** What the page does for buttons inside cards: { removeLocation() }. */
   const handlers = {};
   const setHandlers = (h2) => Object.assign(handlers, h2);
-
-  const MAX_LISTED = 12;
-  /** What cleaning removed, the bytes saved, and the cleaned file's own report. */
-  function renderCleanResult({ removed, saved }, report) {
-    const shown = removed.slice(0, MAX_LISTED).map((r) => h('li', { text: r }));
-    if (removed.length > MAX_LISTED) shown.push(h('li', { text: `and ${removed.length - MAX_LISTED} more` }));
-    shown.push(h('li', { class: 'saved', text: `${formatBytes(Math.max(0, saved))} smaller (${saved.toLocaleString('en-US')} bytes saved)` }));
-    els.removedList.replaceChildren(...shown);
-    els.cleanFindings.replaceChildren(...findingItems(report.findings));
-    const counts = countsLine(report);
-    els.cleanNote.textContent = `${counts}${counts.endsWith('.') ? '' : '.'} ${DISCLAIMER}`;
-    els.cleanResult.hidden = false;
-  }
 
   /* ------------------------------------------------------------------ *
    * Rendering
    * ------------------------------------------------------------------ */
   function renderSummary(file, result, model) {
     const { headline, items } = summaryModel(file, result, model);
+    setHint(document.querySelector('#card-summary'), headline);
 
     els.summaryBody.replaceChildren(
       h('p', { class: 'summary-headline mono', text: headline }),
@@ -422,7 +425,7 @@
   function renderCards(file, result, model, pixels) {
     const cards = [];
 
-    cards.push(card({ id: 'card-basic', title: 'Basic information', icon: 'file', subtitle: 'File and image properties', children: kvList(model.basic) }));
+    cards.push(card({ id: 'card-basic', title: 'Basic information', icon: 'file', subtitle: 'File and image properties', hint: [result.format, model.w && model.h ? `${model.w} × ${model.h} px` : null, formatBytes(file.size)].filter(Boolean).join(' · '), children: kvList(model.basic) }));
 
     const extraChildren = [kvList(model.additional)];
     if (model.analysis) {
@@ -431,7 +434,7 @@
         kvList(model.analysis),
       );
     }
-    cards.push(card({ id: 'card-encoding', title: 'File type & encoding', icon: 'layers', subtitle: 'Read directly from the file headers', children: extraChildren }));
+    cards.push(card({ id: 'card-encoding', title: 'File type & encoding', icon: 'layers', subtitle: 'Read directly from the file headers', hint: [result.colorDepth, plural(model.additional.length, 'property', 'properties')].filter(Boolean).join(' · '), children: extraChildren }));
 
     // EXIF
     let exifChildren;
@@ -462,13 +465,14 @@
         icon: 'aperture',
         subtitle: result.kind !== 'tiff' ? 'Capture and processing details' : hasExif(result) ? 'TIFF and EXIF tags' : 'No EXIF metadata in this file',
         badge: result.exif ? { tone: 'accent', text: plural(result.exif.tagCount, 'tag') } : { tone: 'neutral', text: 'Not found' },
+        hint: result.exif ? `${hasExif(result) ? 'EXIF' : 'TIFF'} · ${plural(result.exif.tagCount, 'tag')}` : 'No EXIF',
         wide: true,
         children: exifChildren,
       }),
     );
 
     if (model.hasCamera) {
-      cards.push(card({ id: 'card-camera', title: 'Camera information', icon: 'camera', subtitle: 'Device and lens', children: kvList(model.camera.filter((r) => hasValue(r.value) || ['make', 'model', 'lensModel'].includes(r.key))) }));
+      cards.push(card({ id: 'card-camera', title: 'Camera information', icon: 'camera', subtitle: 'Device and lens', hint: cameraName(result.exif.fields.make, result.exif.fields.model) || 'Lens and serial details', children: kvList(model.camera.filter((r) => hasValue(r.value) || ['make', 'model', 'lensModel'].includes(r.key))) }));
     }
 
     if (model.gps) {
@@ -478,6 +482,7 @@
           title: 'GPS information',
           icon: 'pin',
           subtitle: 'Location embedded in the file',
+          hint: result.gps.coordinates ? `GPS · ${result.gps.coordinates}` : 'GPS data, no position',
           badge: result.gps.coordinates ? { tone: 'warn', icon: 'pin', text: 'Location data' } : null,
           children: [
             result.gps.coordinates
@@ -497,6 +502,7 @@
           title: 'XMP metadata',
           icon: 'tag',
           subtitle: `Selected fields · ${formatBytes(result.xmp.size)} packet`,
+          hint: `XMP · ${plural(result.xmp.fields.length, 'field')}`,
           children: result.xmp.fields.length
             ? kvList(result.xmp.fields.map((f) => ({ label: f.label, value: f.value })))
             : emptyState('No common fields recognized', 'An XMP packet is present, but it does not contain any of the common fields PixelPeek reads (creator tool, dates, title, creator, rights…).'),
@@ -511,6 +517,7 @@
           title: 'IPTC metadata',
           icon: 'tag',
           subtitle: `Common fields · ${result.iptc.charset} text`,
+          hint: model.iptc.length ? `IPTC · ${plural(model.iptc.length, 'field')}` : 'IPTC · no common fields',
           children: model.iptc.length
             ? kvList(model.iptc)
             : emptyState('No common fields found', 'IPTC data is present, but it holds none of the common fields PixelPeek shows (title, caption, keywords, creator, places, date…).'),
@@ -525,6 +532,7 @@
           title: 'Embedded text',
           icon: 'text',
           subtitle: result.kind === 'png' ? 'PNG text chunks' : 'Comments stored in the file',
+          hint: plural(result.text.length, 'entry', 'entries'),
           children: kvList(result.text.map((t) => ({ label: t.key, value: t.value }))),
         }),
       );
@@ -555,8 +563,8 @@
   }
 
   global.PixelPeekRender = {
-    ICONS, h, toast, announce, copyText, flashCopied, copyButton, card, kvRow, kvList, emptyState, notice,
+    ICONS, h, toast, announce, copyText, flashCopied, copyButton, card, collapsible, setHint, setLayout, setAllCards, setCardOpen, kvRow, kvList, emptyState, notice,
     renderSummary, rawTagsDetails, renderCards, renderPreviewBadges, renderWarnings,
-    setHandlers, findingItems, countsLine, renderPrivacy, renderHidden, removeControls, renderRemoveOptions, getRemoveOptions, setRemoveOptions, showPreset, renderCleanResult,
+    setHandlers, findingItems, countsLine, renderPrivacy, renderHidden,
   };
 })(window);

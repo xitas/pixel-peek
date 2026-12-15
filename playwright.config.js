@@ -15,6 +15,8 @@ module.exports = defineConfig({
   retries: 0,
   reporter: process.env.CI ? 'line' : 'list',
   timeout: 30000,
+  // In CI the whole run stops after 4 minutes with a clear message, before the job's own limit.
+  globalTimeout: process.env.CI ? 4 * 60 * 1000 : 0,
   use: {
     locale: 'en-US',
     timezoneId: 'UTC',

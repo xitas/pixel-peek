@@ -35,7 +35,7 @@ const decodes = async (bytes) => {
 };
 
 describe('cleaning damaged files', () => {
-  it('cleans correctly or refuses, and never crashes or breaks the image', { timeout: 280000 }, async (t) => {
+  it('cleans correctly or refuses, and never crashes or breaks the image', { timeout: 120000 }, async (t) => {
     const MUTATIONS = 400;
     let cleaned = 0;
     let refused = 0;

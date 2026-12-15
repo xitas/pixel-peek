@@ -18,7 +18,7 @@ const MUTATIONS_PER_SEED = 400;
 const MB = 1024 * 1024;
 
 describe('fuzz: damaged files', () => {
-  it(`survives ${MUTATIONS_PER_SEED} mutations of every corpus file`, { timeout: 240000 }, async () => {
+  it(`survives ${MUTATIONS_PER_SEED} mutations of every corpus file`, { timeout: 120000 }, async () => {
     const worker = limitedWorker({ timeoutMs: 3000 });
     const failures = [];
     let total = 0;
@@ -103,7 +103,7 @@ describe('crafted files', () => {
 });
 
 describe('reader on damaged files', () => {
-  it('reading only the needed parts gives the result of the whole file', { timeout: 240000 }, async () => {
+  it('reading only the needed parts gives the result of the whole file', { timeout: 120000 }, async () => {
     const MD = require('../helpers/load.js').metadata();
     const R = require('../../assets/js/reader.js');
     const outcome = (buffer) => MD.analyze(buffer).catch((err) => ({ thrown: err.name, message: err.message }));

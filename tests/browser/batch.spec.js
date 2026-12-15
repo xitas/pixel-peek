@@ -34,6 +34,14 @@ test.beforeEach(async ({ page, appUrl }) => {
 
 const row = (page, name) => page.locator('#batch-rows tr').filter({ has: page.getByRole('button', { name, exact: true }) });
 const read = async (page) => expect(page.locator('#batch')).toHaveAttribute('aria-busy', 'false', { timeout: 30000 });
+/** Clean all: open the dialog, then the given preset (by its radio button). */
+const openCleanAll = async (page, preset = null) => {
+  await page.getByRole('button', { name: 'Clean all…' }).click();
+  const d = page.getByRole('dialog', { name: 'Remove metadata from every file' });
+  await expect(d).toBeVisible();
+  if (preset) await d.getByText(preset, { exact: true }).click();
+  return d;
+};
 const download = async (page, click) => {
   const [d] = await Promise.all([page.waitForEvent('download'), click()]);
   return { name: d.suggestedFilename(), bytes: fs.readFileSync(/** @type {string} */ (await d.path())) };
@@ -149,11 +157,17 @@ test('cleans every file into a downloaded ZIP, and lists the skipped ones', asyn
   await withoutSavePicker(page, appUrl);
   await page.setInputFiles('#file-input', batchFiles());
   await read(page);
-  await page.locator('#batch-presets').getByRole('button', { name: 'Remove personal details' }).click();
-  const zip = await download(page, () => page.click('#batch-clean-btn'));
+  const d = await openCleanAll(page, 'Remove personal details');
+  await expect(page.locator('#clean-preview')).toHaveText('Will remove from every file: location, camera and serial numbers, dates, owner, author and copyright, software and edit history, thumbnails and extra images, comments and text.');
+  await expect(page.locator('#clean-note')).toHaveText('Cleaned files are saved together in one ZIP. TIFF, HEIC, AVIF and damaged files are skipped, with the reasons in skipped.txt.');
+  const zip = await download(page, () => d.getByRole('button', { name: 'Download clean copies (ZIP)' }).click());
   expect(zip.name).toBe('pixelpeek-cleaned.zip');
+  await expect(page.locator('#clean-status')).toHaveText('Downloaded pixelpeek-cleaned.zip: 4 cleaned files, 2 skipped (listed below and in skipped.txt).');
+  await expect(page.locator('#clean-skipped-list li')).toHaveText([/^scan\.tif: Cleaning TIFF files isn't supported yet/, /^notes\.bmp: .*isn't a supported format/]);
+  await d.getByRole('button', { name: 'Close' }).click();
+  await expect(d).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Clean all…' })).toBeFocused();
   await expect(page.locator('#batch-clean-status')).toHaveText('Downloaded pixelpeek-cleaned.zip: 4 cleaned files, 2 skipped (listed below and in skipped.txt).');
-  await expect(page.locator('#batch-skipped-list li')).toHaveText([/^scan\.tif: Cleaning TIFF files isn't supported yet/, /^notes\.bmp: .*isn't a supported format/]);
 
   const { bad, entries } = unzip(zip.bytes);
   expect(bad).toBeNull();
@@ -186,9 +200,10 @@ test('writes the ZIP straight to the file the user chose, while cleaning', async
   page.on('download', () => downloads++);
   await page.setInputFiles('#file-input', batchFiles());
   await read(page);
-  await expect(page.locator('#batch-memory-note')).toBeHidden();
-  await page.click('#batch-clean-btn');
-  await expect(page.locator('#batch-clean-status')).toHaveText('Saved chosen.zip: 4 cleaned files, 2 skipped (listed below and in skipped.txt).');
+  const d = await openCleanAll(page, 'Remove personal details');
+  await expect(page.locator('#clean-note')).not.toContainText('This batch is large');
+  await d.getByRole('button', { name: 'Download clean copies (ZIP)' }).click();
+  await expect(page.locator('#clean-status')).toHaveText('Saved chosen.zip: 4 cleaned files, 2 skipped (listed below and in skipped.txt).');
   const saved = await page.evaluate(() => /** @type {any} */ (window).saved);
   expect(saved.asked.suggestedName).toBe('pixelpeek-cleaned.zip');
   expect([saved.closed, saved.aborted, downloads]).toEqual([true, false, 0]);
@@ -211,8 +226,10 @@ test('choosing no file cleans nothing; a large batch warns only where the ZIP st
   await page.goto(appUrl);
   await page.setInputFiles('#file-input', batchFiles().slice(0, 2));
   await read(page);
-  await page.click('#batch-clean-btn');
-  await expect(page.locator('#batch-clean-status')).toHaveText('No file was chosen, so nothing was cleaned.');
+  const d = await openCleanAll(page);
+  await d.getByRole('button', { name: 'Download clean copies (ZIP)' }).click();
+  await expect(page.locator('#clean-status')).toHaveText('No file was chosen, so nothing was cleaned.');
+  await page.keyboard.press('Escape');
 
   // Six files of 90 MB (Blobs that repeat one megabyte, so nothing large is built).
   const dropLarge = async () => {

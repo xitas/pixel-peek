@@ -20,9 +20,15 @@ function existsExactCase(rel) {
 }
 
 describe('index.html', () => {
-  it('stores nothing but the theme, under the pixel-peek. prefix', () => {
-    const js = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? js(path.join(dir, e.name)) : fs.readFileSync(path.join(dir, e.name), 'utf8')));
-    for (const source of js(path.join(ROOT, 'assets', 'js'))) assert.doesNotMatch(source, /localStorage|sessionStorage|indexedDB|caches\.|document\.cookie/);
+  it('stores only settings, under the pixel-peek. prefix: the theme here, the rest through settings.js', () => {
+    const js = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? js(path.join(dir, e.name)) : [[e.name, fs.readFileSync(path.join(dir, e.name), 'utf8')]]));
+    for (const [name, source] of js(path.join(ROOT, 'assets', 'js'))) {
+      if (name === 'settings.js') continue;
+      assert.doesNotMatch(source, /localStorage|sessionStorage|indexedDB|caches\.|document\.cookie/, name);
+    }
+    const settings = fs.readFileSync(path.join(ROOT, 'assets', 'js', 'settings.js'), 'utf8');
+    assert.doesNotMatch(settings, /sessionStorage|indexedDB|caches\.|document\.cookie/);
+    assert.deepEqual([...settings.matchAll(/'(pixel-peek[^']*)'/g)].map((m) => m[1]), ['pixel-peek.clean-options', 'pixel-peek.cards', 'pixel-peek.columns', 'pixel-peek.theme']);
     assert.match(html, /var KEY = 'pixel-peek\.theme';/);
     assert.deepEqual([...html.matchAll(/(?:localStorage|sessionStorage)\.\w+\((\w+)/g)].map((m) => m[1]), ['KEY', 'KEY', 'KEY']);
   });

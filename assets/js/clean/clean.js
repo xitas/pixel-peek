@@ -96,6 +96,70 @@
     return { bytes: cleaned, removed, saved: bytes.length - cleaned.length };
   }
 
+  const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+  /**
+   * What the options would remove from this file, in a few words each:
+   * { items: ['GPS location', 'camera serial number', '2 dates', …], text: 'Will remove: …' }.
+   * `checks` are the hidden-data checks (for unknown segments and data after
+   * the end); without `result` (several files) the chosen options are named.
+   */
+  function previewRemoval(result, options, checks = {}) {
+    const on = (k) => !!options[k];
+    if (!ALL.some(on)) return { items: [], text: 'Nothing is selected to remove.' };
+    if (!result) {
+      const names = OPTIONS.filter((o) => on(o.key)).map((o) => o.label.toLowerCase());
+      return { items: names, text: `Will remove from every file: ${names.join(', ')}.` };
+    }
+    const f = result.exif ? result.exif.fields : {};
+    const xmp = (key) => !!(result.xmp && result.xmp.fields.some((x) => x.key === key));
+    const iptc = result.iptc ? result.iptc.fields : {};
+    const text = (pattern) => result.text.filter((t) => pattern.test(t.key)).length;
+    const items = [];
+    if (on('location')) {
+      if (result.gps && result.gps.coordinates) items.push('GPS location');
+      else if (result.gps) items.push('GPS data');
+      if (iptc.city || iptc.region || iptc.country || iptc.location) items.push('place names');
+    }
+    if (on('camera')) {
+      const serials = [f.bodySerialNumber, f.lensSerialNumber].filter(Boolean).length;
+      if (serials) items.push(serials === 1 ? 'camera serial number' : count(serials, 'serial number'));
+      if (f.make || f.model || f.lensModel || xmp('tiff:Make') || xmp('tiff:Model')) items.push('camera make and model');
+      if (result.exif && result.exif.hasMakerNote) items.push('maker notes');
+    }
+    if (on('dates')) {
+      const dates = [f.dateTaken, f.dateDigitized, f.dateModified, result.gps && result.gps.timestamp, xmp('xmp:CreateDate'), xmp('xmp:ModifyDate'),
+        xmp('photoshop:DateCreated'), iptc.dateCreated, result.encoding.some(([k]) => k === 'Last modified (tIME)'), text(/^(creation time|date)$/i)].filter(Boolean).length;
+      if (dates) items.push(count(dates, 'date'));
+    }
+    if (on('owner')) {
+      const names = [f.artist, f.copyright, f.cameraOwner, xmp('dc:creator'), xmp('dc:rights'), xmp('photoshop:Credit'), iptc.creator, iptc.credit, iptc.copyright,
+        text(/^(author|copyright|creator|artist|owner)$/i)].filter(Boolean).length;
+      if (names) items.push(count(names, 'name'));
+    }
+    if (on('software')) {
+      if (f.software || f.hostComputer || xmp('xmp:CreatorTool') || text(/^software$/i)) items.push('editing software');
+      const h = result.xmp && result.xmp.history;
+      if (h && (h.events || h.photoshopHistory || h.ids.length)) items.push('edit history');
+    }
+    if (on('thumbnails')) {
+      if (result.thumbnails.length) items.push(count(result.thumbnails.length, 'thumbnail'));
+      const extra = (result.multiPicture || []).length - 1;
+      if (extra > 0) items.push(count(extra, 'extra image'));
+    }
+    if (on('text')) {
+      const texts = [f.description, f.userComment, f.keywords, iptc.title, iptc.caption, iptc.keywords, iptc.instructions, xmp('dc:title'), xmp('dc:description'), xmp('dc:subject')].filter(Boolean).length
+        + result.text.filter((t) => !/^(author|copyright|creator|artist|owner|software|creation time|date)$/i.test(t.key)).length;
+      if (texts) items.push(count(texts, 'comment or caption', 'comments and captions'));
+    }
+    if (on('xmp') && result.xmp) items.push('the XMP packet');
+    if (on('unknown') && checks.hidden && checks.hidden.unknown.length) items.push(count(checks.hidden.unknown.length, 'unrecognized segment'));
+    if (on('trailing') && checks.hidden && checks.hidden.trailing) items.push('data after the end of the image');
+    if (on('colorProfile') && result.icc) items.push('the color profile');
+    if (on('orientation') && result.exif && result.exif.orientation) items.push('the orientation');
+    return { items, text: items.length ? `Will remove: ${items.join(', ')}.` : 'None of the selected details are in this file.' };
+  }
+
   /** "photo.jpg" → "photo-clean.jpg". */
   function cleanName(name) {
     const m = /^(.*?)(\.[^.]*)?$/.exec(name || 'image');
@@ -103,7 +167,7 @@
   }
 
   const api = {
-    OPTIONS, ALL, PRESETS, KEEP_BY_DEFAULT, CLEANABLE, CleanRefused, notCleanable, optionsFor, presetOf, cleanFile, cleanName,
+    OPTIONS, ALL, PRESETS, KEEP_BY_DEFAULT, CLEANABLE, CleanRefused, notCleanable, previewRemoval, optionsFor, presetOf, cleanFile, cleanName,
   };
 
   // A worker can't load script files from file://, so it is built from this source (see worker.js).

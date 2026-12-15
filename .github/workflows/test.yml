@@ -22,8 +22,11 @@ jobs:
       - run: npx playwright install --with-deps chromium firefox
       - name: Install exiftool for the comparison test
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libimage-exiftool-perl
+      # Each step has its own limit, so a stuck one is named in the log, inside the job's 5 minutes.
       - run: npm test
+        timeout-minutes: 1
       - run: npm run test:slow
+        timeout-minutes: 4
 
   browser:
     name: Browser tests
@@ -38,6 +41,7 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium firefox
       - run: npm run test:browser
+        timeout-minutes: 4
       - uses: actions/upload-artifact@v6
         if: failure()
         with:

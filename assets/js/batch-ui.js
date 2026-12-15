@@ -15,6 +15,7 @@
   'use strict';
 
   const Batch = global.PixelPeekBatch;
+  const Settings = global.PixelPeekSettings;
   const Zip = global.PixelPeekZip;
   const Clean = global.PixelPeekClean;
   const Privacy = global.PixelPeekPrivacy;
@@ -36,6 +37,7 @@
    * @param {(blob: Blob, name: string) => void} deps.download
    * @param {() => void} deps.pickFiles  open the file picker
    * @param {() => void} deps.reset  back to the start page
+   * @param {object} deps.dialog  the Remove metadata dialog (clean-dialog.js)
    */
   function create(deps) {
     const els = {
@@ -59,15 +61,15 @@
       compareClose: $('#compare-close-btn'),
       cleanBtn: $('#batch-clean-btn'),
       cleanStatus: $('#batch-clean-status'),
+      list: $('#batch-list'),
+      columnsMenu: $('#columns-menu'),
+      columnsOptions: $('#columns-options'),
+      resetColumnsBtn: $('#reset-columns-btn'),
       memoryNote: $('#batch-memory-note'),
-      skipped: $('#batch-skipped'),
-      skippedList: $('#batch-skipped-list'),
       addBtn: $('#batch-add-btn'),
       clearBtn: $('#batch-clear-btn'),
     };
-    const state = { entries: [], token: 0, busy: false, lastOpened: null };
-    const controls = R.removeControls(Clean, $('#batch-presets'), $('#batch-remove-options'), () => controls.showPreset(Clean.presetOf(controls.get())));
-    controls.showPreset(Clean.presetOf(controls.get()));
+    const state = { entries: [], token: 0, busy: false, lastOpened: null, memoryWarning: null };
 
     /* ---------------- progress ---------------- */
     function startWork(text) {
@@ -116,10 +118,55 @@
     }
 
     /* ---------------- the list ---------------- */
+    const levelBadge = (row) => h('span', { class: `level level-${row.level}` }, h('span', { class: 'level-icon', icon: row.level }), h('span', { text: row.levelWord }));
     function levelCell(row) {
-      if (!row.level) return h('td', { class: 'na', text: '—' });
-      return h('td', {}, h('span', { class: `level level-${row.level}` }, h('span', { class: 'level-icon', icon: row.level }), h('span', { text: row.levelWord })));
+      if (!row.level) return h('td', { class: 'na', 'data-col': 'privacy', text: '—' });
+      return h('td', { 'data-col': 'privacy', 'data-label': Settings.COLUMN_LABELS.privacy }, levelBadge(row));
     }
+    const thumbFor = (entry) =>
+      entry.thumbUrl ? h('img', { src: entry.thumbUrl, alt: '', width: 48, height: 48, class: 'batch-thumb' }) : h('span', { class: 'batch-thumb batch-thumb-none', 'aria-hidden': 'true' });
+
+    /* ---------------- columns ---------------- */
+    const storage = Settings.pageStorage();
+    let shown = Settings.loadColumns(storage);
+    const columnBoxes = Settings.COLUMNS.map((col) => {
+      const box = h('input', { type: 'checkbox', value: col });
+      els.columnsOptions.append(h('label', { class: 'option' }, box, h('span', { class: 'option-label', text: Settings.COLUMN_LABELS[col] })));
+      box.addEventListener('change', () => {
+        shown = Settings.COLUMNS.filter((c) => (c === col ? box.checked : shown.includes(c)));
+        Settings.saveColumns(storage, shown);
+        applyColumns();
+      });
+      return box;
+    });
+    /** Hide the columns not chosen, in the list (also as phone cards) and in compare. */
+    function applyColumns() {
+      const hidden = Settings.COLUMNS.filter((c) => !shown.includes(c)).join(' ');
+      els.list.dataset.hide = hidden;
+      els.compareTable.dataset.hide = hidden;
+      for (const box of columnBoxes) box.checked = shown.includes(box.value);
+    }
+    function resetColumns() {
+      Settings.resetLayout(storage);
+      shown = Settings.loadColumns(storage);
+      applyColumns();
+    }
+    applyColumns();
+    els.columnsMenu.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !els.columnsMenu.open) return;
+      e.preventDefault();
+      e.stopPropagation();
+      els.columnsMenu.open = false;
+      els.columnsMenu.querySelector('summary').focus();
+    });
+    // Like other menus, it closes on a click elsewhere.
+    document.addEventListener('click', (e) => {
+      if (els.columnsMenu.open && !els.columnsMenu.contains(e.target)) els.columnsMenu.open = false;
+    });
+    els.resetColumnsBtn.addEventListener('click', () => {
+      resetColumns();
+      announce('Layout reset: every column is shown.');
+    });
 
     function renderRow(entry) {
       const { row } = entry;
@@ -134,20 +181,21 @@
         state.lastOpened = entry;
         deps.open(entry.file);
       });
-      const thumb = entry.thumbUrl ? h('img', { src: entry.thumbUrl, alt: '', width: 48, height: 48, class: 'batch-thumb' }) : h('span', { class: 'batch-thumb batch-thumb-none', 'aria-hidden': 'true' });
+      const thumb = thumbFor(entry);
+      const cell = (col, props) => h('td', { 'data-col': col, 'data-label': Settings.COLUMN_LABELS[col], ...props });
       const cells = entry.problem
         ? [h('td', { colspan: '6', class: 'batch-problem', text: entry.problem })]
         : entry.done
           ? [
-              h('td', { 'data-label': 'Format', text: row.format }),
-              h('td', { 'data-label': 'Size', text: V.formatBytes(row.size) }),
+              cell('format', { text: row.format }),
+              cell('size', { text: V.formatBytes(row.size) }),
               Object.assign(levelCell(row), { title: 'Highest privacy level' }),
-              h('td', { 'data-label': 'Date taken', class: row.date ? '' : 'na', text: row.date || 'Not recorded' }),
-              h('td', { 'data-label': 'Camera', class: row.camera ? '' : 'na', text: row.camera || 'Not recorded' }),
-              h('td', { 'data-label': 'Location', text: row.location ? 'Yes' : 'No' }),
+              cell('date', { class: row.date ? '' : 'na', text: row.date || 'Not recorded' }),
+              cell('camera', { class: row.camera ? '' : 'na', text: row.camera || 'Not recorded' }),
+              cell('location', { text: row.location ? 'Yes' : 'No' }),
             ]
           : [h('td', { colspan: '6', class: 'na', text: 'Waiting…' })];
-      const tr = h('tr', { class: entry.problem ? 'batch-row has-problem' : 'batch-row' }, h('td', { class: 'batch-select' }, entry.box), h('td', { class: 'batch-thumb-cell' }, thumb), h('th', { scope: 'row', class: 'batch-name' }, entry.openBtn), cells);
+      const tr = h('tr', { class: entry.problem ? 'batch-row has-problem' : 'batch-row' }, h('td', { class: 'batch-select' }, entry.box), h('td', { class: 'batch-thumb-cell', 'data-col': 'thumbnail' }, thumb), h('th', { scope: 'row', class: 'batch-name' }, entry.openBtn), cells);
       if (entry.tr) entry.tr.replaceWith(tr);
       entry.tr = tr;
       return tr;
@@ -163,9 +211,10 @@
       const { files: taken, message } = Batch.takeBatch(files);
       els.limit.hidden = !message;
       els.limit.textContent = message || '';
-      const warning = Batch.memoryWarning(taken.reduce((n, f) => n + f.size, 0), canStream());
-      els.memoryNote.hidden = !warning;
-      els.memoryNote.textContent = warning || '';
+      state.memoryWarning = Batch.memoryWarning(taken.reduce((n, f) => n + f.size, 0), canStream());
+      // Said on the page before cleaning, and again in the dialog.
+      els.memoryNote.hidden = !state.memoryWarning;
+      els.memoryNote.textContent = state.memoryWarning || '';
       state.entries = taken.map((file) => ({ file, result: null, report: null, row: null, done: false, problem: null, selected: false }));
       els.rows.replaceChildren(...state.entries.map(renderRow));
       els.title.textContent = V.plural(taken.length, 'file');
@@ -233,6 +282,20 @@
       const differing = rows.filter((r) => r.differs).length;
       els.compareSummary.textContent = `${V.plural(names.length, 'file')} · ${V.plural(differing, 'field')} differ out of ${V.plural(rows.length, 'field')}`;
       const head = h('thead', {}, h('tr', {}, h('th', { scope: 'col', text: 'Field' }), names.map((n) => h('th', { scope: 'col', text: n }))));
+      // The chosen columns first, as key details.
+      const keyRow = (col, values, differs) =>
+        h('tr', { class: `key-row ${differs ? 'differs' : 'same'}`, 'data-col': col, hidden: !differs && els.onlyDiff.checked },
+          h('th', { scope: 'row' }, differs ? [h('span', { class: 'differs-icon', title: 'Differs' }), h('span', { class: 'visually-hidden', text: 'Differs: ' })] : null, h('span', { text: Settings.COLUMN_LABELS[col] })),
+          values.map((v) => h('td', {}, v)));
+      const keys = [
+        ['thumbnail', chosen.map(thumbFor), false],
+        ...[['format', (r) => r.format], ['size', (r) => V.formatBytes(r.size)], ['privacy', (r) => r.levelWord], ['date', (r) => r.date || 'Not recorded'],
+          ['camera', (r) => r.camera || 'Not recorded'], ['location', (r) => (r.location ? 'Yes' : 'No')]].map(([col, get]) => {
+          const texts = chosen.map((e) => get(e.row));
+          return [col, col === 'privacy' ? chosen.map((e) => levelBadge(e.row)) : texts, texts.some((t) => t !== texts[0])];
+        }),
+      ];
+      const keyBody = h('tbody', { class: 'key-details' }, keys.map(([col, values, differs]) => keyRow(col, values, differs)));
       const body = h(
         'tbody',
         {},
@@ -245,8 +308,8 @@
           ),
         ),
       );
-      for (const icon of body.querySelectorAll('.differs-icon')) icon.innerHTML = ICON_DIFFERS;
-      els.compareTable.replaceChildren(head, body);
+      for (const icon of [...keyBody.querySelectorAll('.differs-icon'), ...body.querySelectorAll('.differs-icon')]) icon.innerHTML = ICON_DIFFERS;
+      els.compareTable.replaceChildren(head, keyBody, body);
       els.compare.hidden = false;
       els.compareTitle.focus({ preventScroll: true });
       els.compare.scrollIntoView({ block: 'start' });
@@ -272,25 +335,35 @@
       }
     }
 
-    async function cleanAll() {
-      const options = controls.get();
-      if (!Clean.ALL.some((k) => options[k])) {
-        els.cleanStatus.textContent = 'Nothing is selected to remove.';
-        return;
-      }
-      els.skipped.hidden = true;
+    /** The Remove metadata dialog, for every file. */
+    function openCleanDialog() {
+      deps.dialog.open({
+        opener: els.cleanBtn,
+        mode: 'batch',
+        describe: (options) => Clean.previewRemoval(null, options).text,
+        note: ['Cleaned files are saved together in one ZIP. TIFF, HEIC, AVIF and damaged files are skipped, with the reasons in skipped.txt.', state.memoryWarning].filter(Boolean).join(' '),
+        run: cleanAll,
+        cancel,
+      });
+    }
+
+    async function cleanAll(options, ui) {
       els.cleanStatus.textContent = '';
+      const report = (text) => {
+        ui.status(text);
+        els.cleanStatus.textContent = text;
+      };
       // Where the browser allows, the ZIP is written to the chosen file as each file is cleaned.
       let target = null;
       if (canStream()) {
         try {
           target = await chooseTarget();
         } catch (err) {
-          els.cleanStatus.textContent = `The ZIP couldn't be saved there (${err.message}).`;
+          report(`The ZIP couldn't be saved there (${err.message}).`);
           return;
         }
         if (!target) {
-          els.cleanStatus.textContent = 'No file was chosen, so nothing was cleaned.';
+          report('No file was chosen, so nothing was cleaned.');
           return;
         }
       }
@@ -307,6 +380,7 @@
         if (token !== state.token) return stopped();
         i++;
         showProgress(i - 1, todo.length, `Cleaning ${i} of ${todo.length}: ${entry.file.name}`);
+        ui.progress(i - 1, todo.length, `Cleaning ${i} of ${todo.length}: ${entry.file.name}`);
         const why = !entry.result ? entry.problem || "It couldn't be read." : Clean.notCleanable(entry.result.kind, entry.result.format);
         if (why) {
           skipped.push({ name: entry.file.name, reason: why.endsWith('.') ? why : `${why}.` });
@@ -346,13 +420,11 @@
         failure = err;
       }
       stopWork();
-      els.skippedList.replaceChildren(...skipped.map((s) => h('li', {}, h('span', { class: 'skipped-name', text: s.name }), h('span', { text: `: ${s.reason}` }))));
-      els.skipped.hidden = !skipped.length;
       const what = `${V.plural(cleanedCount, 'cleaned file')}${skipped.length ? `, ${skipped.length} skipped (listed below and in skipped.txt)` : ''}`;
-      if (failure) els.cleanStatus.textContent = `The ZIP couldn't be saved (${failure.message}).`;
-      else if (saved) els.cleanStatus.textContent = target ? `Saved ${target.name}: ${what}.` : `Downloaded ${ZIP_NAME}: ${what}.`;
-      else els.cleanStatus.textContent = `No file could be cleaned, so nothing was ${target ? 'saved' : 'downloaded'}. The reasons are listed below.`;
-      announce(els.cleanStatus.textContent);
+      if (failure) report(`The ZIP couldn't be saved (${failure.message}).`);
+      else if (saved) report(target ? `Saved ${target.name}: ${what}.` : `Downloaded ${ZIP_NAME}: ${what}.`);
+      else report(`No file could be cleaned, so nothing was ${target ? 'saved' : 'downloaded'}. The reasons are listed below.`);
+      if (!failure) ui.skipped(skipped);
     }
 
     /* ---------------- exports ---------------- */
@@ -393,9 +465,9 @@
       els.rows.replaceChildren();
       els.compare.hidden = true;
       els.compareTable.replaceChildren();
-      els.skipped.hidden = true;
       els.cleanStatus.textContent = '';
       els.limit.hidden = true;
+      els.memoryNote.hidden = true;
       els.section.hidden = true;
       syncButtons();
       if (!quiet) announce('Files removed.');
@@ -408,7 +480,7 @@
       els.compare.hidden = true;
       els.compareBtn.focus();
     });
-    els.cleanBtn.addEventListener('click', cleanAll);
+    els.cleanBtn.addEventListener('click', openCleanDialog);
     els.jsonBtn.addEventListener('click', downloadJson);
     els.csvBtn.addEventListener('click', downloadCsv);
     els.addBtn.addEventListener('click', () => deps.pickFiles());
@@ -419,6 +491,7 @@
 
     return {
       start,
+      resetColumns,
       show,
       hide,
       reset,
