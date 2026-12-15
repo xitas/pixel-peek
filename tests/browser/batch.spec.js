@@ -111,7 +111,42 @@ test('accepts several dropped files, and one file still opens straight into its 
   await expect(page.getByRole('button', { name: 'Back to the list' })).toBeHidden();
 });
 
-test('cleans every file into a ZIP, and lists the skipped ones', async ({ page }) => {
+/** As in a browser without showSaveFilePicker (Firefox, Safari): the ZIP is downloaded. */
+const withoutSavePicker = async (page, appUrl) => {
+  await page.addInitScript(() => {
+    delete (/** @type {any} */ (window)).showSaveFilePicker;
+  });
+  await page.goto(appUrl);
+};
+
+/**
+ * As in a browser with showSaveFilePicker, the user choosing "chosen.zip": every write
+ * is recorded with the progress text at the time, so the test sees the ZIP grow while cleaning.
+ */
+const withSavePicker = async (page, appUrl) => {
+  await page.addInitScript(() => {
+    const w = /** @type {any} */ (window);
+    w.saved = { writes: [], closed: false, aborted: false, asked: null };
+    w.showSaveFilePicker = async (options) => {
+      w.saved.asked = options;
+      return {
+        name: 'chosen.zip',
+        createWritable: async () => ({
+          write: async (part) => {
+            const bytes = part instanceof Blob ? new Uint8Array(await part.arrayBuffer()) : new Uint8Array(part);
+            w.saved.writes.push({ bytes: Array.from(bytes), during: document.querySelector('#batch-progress-text').textContent });
+          },
+          close: async () => { w.saved.closed = true; },
+          abort: async () => { w.saved.aborted = true; },
+        }),
+      };
+    };
+  });
+  await page.goto(appUrl);
+};
+
+test('cleans every file into a downloaded ZIP, and lists the skipped ones', async ({ page, appUrl }) => {
+  await withoutSavePicker(page, appUrl);
   await page.setInputFiles('#file-input', batchFiles());
   await read(page);
   await page.locator('#batch-presets').getByRole('button', { name: 'Remove personal details' }).click();
@@ -143,4 +178,58 @@ test('Cancel stops reading a batch, and says how far it got', async ({ page }) =
   await expect(page.locator('#batch-progress')).toBeHidden();
   await expect(page.locator('#batch-rows')).toContainText('Not read: reading was stopped.');
   await expect(page.locator('#batch-json-btn')).toBeEnabled();
+});
+
+test('writes the ZIP straight to the file the user chose, while cleaning', async ({ page, appUrl }) => {
+  await withSavePicker(page, appUrl);
+  let downloads = 0;
+  page.on('download', () => downloads++);
+  await page.setInputFiles('#file-input', batchFiles());
+  await read(page);
+  await expect(page.locator('#batch-memory-note')).toBeHidden();
+  await page.click('#batch-clean-btn');
+  await expect(page.locator('#batch-clean-status')).toHaveText('Saved chosen.zip: 4 cleaned files, 2 skipped (listed below and in skipped.txt).');
+  const saved = await page.evaluate(() => /** @type {any} */ (window).saved);
+  expect(saved.asked.suggestedName).toBe('pixelpeek-cleaned.zip');
+  expect([saved.closed, saved.aborted, downloads]).toEqual([true, false, 0]);
+  // The first cleaned file was written while the others were still to be cleaned.
+  expect(saved.writes[0].during).toMatch(/^Cleaning 1 of 6/);
+  expect(saved.writes.some((w) => /^Cleaning [2-6] of 6/.test(w.during))).toBe(true);
+  const { bad, entries } = unzip(Buffer.concat(saved.writes.map((w) => Buffer.from(w.bytes))));
+  expect(bad).toBeNull();
+  expect(entries.map((e) => e.name)).toEqual(['beach-clean.jpg', 'harbour-clean.png', 'anim-clean.webp', 'plain-clean.png', 'skipped.txt']);
+  const [a, b] = [await R.decode(data.jpeg), await R.decode(entries[0].data)];
+  expect(b.data.equals(a.data)).toBe(true);
+});
+
+test('choosing no file cleans nothing; a large batch warns only where the ZIP stays in memory', async ({ page, appUrl }) => {
+  await page.addInitScript(() => {
+    /** @type {any} */ (window).showSaveFilePicker = async () => {
+      throw new DOMException('The user aborted a request.', 'AbortError');
+    };
+  });
+  await page.goto(appUrl);
+  await page.setInputFiles('#file-input', batchFiles().slice(0, 2));
+  await read(page);
+  await page.click('#batch-clean-btn');
+  await expect(page.locator('#batch-clean-status')).toHaveText('No file was chosen, so nothing was cleaned.');
+
+  // Six files of 90 MB (Blobs that repeat one megabyte, so nothing large is built).
+  const dropLarge = async () => {
+    const dataTransfer = await page.evaluateHandle(() => {
+      const mb = new Blob([new Uint8Array(1024 * 1024)]);
+      const dt = new DataTransfer();
+      for (let i = 0; i < 6; i++) dt.items.add(new File(new Array(90).fill(mb), `big-${i}.png`, { type: 'image/png' }));
+      return dt;
+    });
+    await page.dispatchEvent('footer', 'drop', { dataTransfer });
+    await expect(page.locator('#batch-title')).toHaveText('6 files');
+  };
+  await dropLarge();
+  await expect(page.locator('#batch-memory-note')).toBeHidden();
+
+  await withoutSavePicker(page, appUrl);
+  await dropLarge();
+  await expect(page.locator('#batch-memory-note')).toHaveText('This batch is large. Your browser will keep the cleaned files in memory until the ZIP is saved.');
+  await read(page);
 });

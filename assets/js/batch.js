@@ -21,6 +21,12 @@
   const MAX_FILES = 200;
   const MAX_BYTES = 2 * 1024 * 1024 * 1024;
   const LIMIT_TEXT = `up to ${MAX_FILES} files and 2 GB in all`;
+  // Without a file to write the ZIP into as it grows, a batch this large is held in memory.
+  const LARGE_BATCH = 500 * 1024 * 1024;
+  const LARGE_BATCH_TEXT = 'This batch is large. Your browser will keep the cleaned files in memory until the ZIP is saved.';
+
+  /** The warning before cleaning a batch of `totalBytes`, or null: none when the ZIP can be written straight to a file. */
+  const memoryWarning = (totalBytes, canStream) => (!canStream && totalBytes > LARGE_BATCH ? LARGE_BATCH_TEXT : null);
 
   /**
    * The files that fit the limits, in order, and what was left out.
@@ -137,7 +143,7 @@
   }
 
   const api = {
-    MAX_FILES, MAX_BYTES, LIMIT_TEXT, takeBatch, highestLevel, listRow, flatten, compare, csvCell, CSV_COLUMNS, csvSummary, skippedText,
+    MAX_FILES, MAX_BYTES, LIMIT_TEXT, LARGE_BATCH, LARGE_BATCH_TEXT, memoryWarning, takeBatch, highestLevel, listRow, flatten, compare, csvCell, CSV_COLUMNS, csvSummary, skippedText,
   };
 
   // A worker can't load script files from file://, so it is built from this source (see worker.js).

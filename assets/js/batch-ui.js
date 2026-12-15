@@ -59,6 +59,7 @@
       compareClose: $('#compare-close-btn'),
       cleanBtn: $('#batch-clean-btn'),
       cleanStatus: $('#batch-clean-status'),
+      memoryNote: $('#batch-memory-note'),
       skipped: $('#batch-skipped'),
       skippedList: $('#batch-skipped-list'),
       addBtn: $('#batch-add-btn'),
@@ -162,6 +163,9 @@
       const { files: taken, message } = Batch.takeBatch(files);
       els.limit.hidden = !message;
       els.limit.textContent = message || '';
+      const warning = Batch.memoryWarning(taken.reduce((n, f) => n + f.size, 0), canStream());
+      els.memoryNote.hidden = !warning;
+      els.memoryNote.textContent = warning || '';
       state.entries = taken.map((file) => ({ file, result: null, report: null, row: null, done: false, problem: null, selected: false }));
       els.rows.replaceChildren(...state.entries.map(renderRow));
       els.title.textContent = V.plural(taken.length, 'file');
@@ -253,21 +257,54 @@
     }
 
     /* ---------------- clean them all ---------------- */
+    const ZIP_NAME = 'pixelpeek-cleaned.zip';
+    /** Can the ZIP be written straight into a file the user chooses? */
+    const canStream = () => typeof global.showSaveFilePicker === 'function';
+
+    /** Ask where to save the ZIP; null if the user cancels. */
+    async function chooseTarget() {
+      try {
+        const handle = await global.showSaveFilePicker({ suggestedName: ZIP_NAME, types: [{ description: 'ZIP archive', accept: { 'application/zip': ['.zip'] } }] });
+        return { name: handle.name || ZIP_NAME, writable: await handle.createWritable() };
+      } catch (err) {
+        if (err && err.name === 'AbortError') return null;
+        throw err;
+      }
+    }
+
     async function cleanAll() {
       const options = controls.get();
       if (!Clean.ALL.some((k) => options[k])) {
         els.cleanStatus.textContent = 'Nothing is selected to remove.';
         return;
       }
-      const todo = state.entries;
-      const token = startWork(`Cleaning 1 of ${todo.length}…`);
       els.skipped.hidden = true;
       els.cleanStatus.textContent = '';
-      const zip = Zip.createZip();
+      // Where the browser allows, the ZIP is written to the chosen file as each file is cleaned.
+      let target = null;
+      if (canStream()) {
+        try {
+          target = await chooseTarget();
+        } catch (err) {
+          els.cleanStatus.textContent = `The ZIP couldn't be saved there (${err.message}).`;
+          return;
+        }
+        if (!target) {
+          els.cleanStatus.textContent = 'No file was chosen, so nothing was cleaned.';
+          return;
+        }
+      }
+      const todo = state.entries;
+      const token = startWork(`Cleaning 1 of ${todo.length}…`);
+      const zip = Zip.createZip(target ? { sink: { write: (part) => target.writable.write(part) } } : {});
+      let failure = null;
+      const stopped = () => {
+        if (target) target.writable.abort().catch(() => {});
+      };
       const skipped = [];
       let i = 0;
       for (const entry of todo) {
-        if (token !== state.token) return;
+        if (token !== state.token) return stopped();
         i++;
         showProgress(i - 1, todo.length, `Cleaning ${i} of ${todo.length}: ${entry.file.name}`);
         const why = !entry.result ? entry.problem || "It couldn't be read." : Clean.notCleanable(entry.result.kind, entry.result.format);
@@ -277,24 +314,44 @@
         }
         try {
           const cleaned = await deps.clean(entry.file, options);
-          if (token !== state.token) return;
+          if (token !== state.token) return stopped();
           zip.add(Clean.cleanName(entry.file.name), cleaned.bytes, new Date(entry.file.lastModified || Date.now()));
         } catch (err) {
-          if (token !== state.token) return;
+          if (token !== state.token) return stopped();
           skipped.push({ name: entry.file.name, reason: err.name === 'CleanRefused' ? err.message : `It couldn't be cleaned (${err.message}).` });
+        }
+        try {
+          // Written out before the next file is read, so cleaned files don't pile up in memory.
+          await zip.flush();
+        } catch (err) {
+          failure = err; // the file can't be written (a full disk, say): stop here
+          break;
         }
       }
       const cleanedCount = zip.count;
       if (skipped.length) zip.add('skipped.txt', new TextEncoder().encode(Batch.skippedText(skipped)));
+      let saved = false;
+      try {
+        if (failure) throw failure;
+        if (cleanedCount) {
+          const blob = await zip.finish();
+          if (target) await target.writable.close();
+          else deps.download(blob, ZIP_NAME);
+          saved = true;
+        } else {
+          stopped();
+        }
+      } catch (err) {
+        stopped();
+        failure = err;
+      }
       stopWork();
       els.skippedList.replaceChildren(...skipped.map((s) => h('li', {}, h('span', { class: 'skipped-name', text: s.name }), h('span', { text: `: ${s.reason}` }))));
       els.skipped.hidden = !skipped.length;
-      if (cleanedCount) {
-        deps.download(zip.finish(), 'pixelpeek-cleaned.zip');
-        els.cleanStatus.textContent = `Downloaded pixelpeek-cleaned.zip: ${V.plural(cleanedCount, 'cleaned file')}${skipped.length ? `, ${skipped.length} skipped (listed below and in skipped.txt)` : ''}.`;
-      } else {
-        els.cleanStatus.textContent = 'No file could be cleaned, so nothing was downloaded. The reasons are listed below.';
-      }
+      const what = `${V.plural(cleanedCount, 'cleaned file')}${skipped.length ? `, ${skipped.length} skipped (listed below and in skipped.txt)` : ''}`;
+      if (failure) els.cleanStatus.textContent = `The ZIP couldn't be saved (${failure.message}).`;
+      else if (saved) els.cleanStatus.textContent = target ? `Saved ${target.name}: ${what}.` : `Downloaded ${ZIP_NAME}: ${what}.`;
+      else els.cleanStatus.textContent = `No file could be cleaned, so nothing was ${target ? 'saved' : 'downloaded'}. The reasons are listed below.`;
       announce(els.cleanStatus.textContent);
     }
 

@@ -36,6 +36,15 @@ describe('batch: limits', () => {
   });
 });
 
+describe('batch: large batches', () => {
+  it('warns before cleaning over 500 MB, unless the ZIP goes straight to a file', () => {
+    const MB = 1024 * 1024;
+    assert.equal(B.memoryWarning(500 * MB, false), null, 'exactly 500 MB');
+    assert.equal(B.memoryWarning(500 * MB + 1, false), 'This batch is large. Your browser will keep the cleaned files in memory until the ZIP is saved.');
+    assert.equal(B.memoryWarning(2048 * MB, true), null, 'written to the chosen file as it is cleaned');
+  });
+});
+
 describe('batch: list rows', () => {
   it('sums up a file: format, highest level, date, camera and location', async () => {
     const result = await analyze(I.jpeg([I.J.exif(I.cameraExif()), I.J.sof()]));
