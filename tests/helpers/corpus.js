@@ -8,6 +8,7 @@
  * Without them, JPEG and WebP entries are structural only.
  */
 const I = require('./images.js');
+const HF = require('./heif.js');
 
 const { T, J, P, W } = I;
 
@@ -104,6 +105,28 @@ function corpus(bases = {}) {
   add('tiff-ifd-loop.tif', I.tiff({ ifd0: [{ tag: 0x0100, type: T.SHORT, value: 1 }, { tag: 0x0101, type: T.SHORT, value: 1 }], pages: 2, loop: true }), 'IFD chain loops back to IFD0');
   add('tiff-palette-1bit.tif', I.tiff({ ifd0: [{ tag: 0x0100, type: T.SHORT, value: 8 }, { tag: 0x0101, type: T.SHORT, value: 8 }, { tag: 0x0106, type: T.SHORT, value: 3 }] }));
 
+  /* ---------------- IPTC ---------------- */
+  const utfFields = [...I.IPTC_FIELDS.filter(([r, n]) => !(r === 2 && n === 5)), [2, 5, 'Hafen von Porto – Café']];
+  add('jpeg-iptc.jpg', I.jpeg([J.photoshop({ iptc: I.iim(utfFields, { utf8: true }), extra: [I.psResource(0x03ed, new Uint8Array(16))] }), J.sof()]), 'every IPTC field, UTF-8, in Photoshop data');
+  const iptcBlock = I.iim(I.IPTC_FIELDS);
+  const padded = I.concat(iptcBlock, new Uint8Array((4 - (iptcBlock.length % 4)) % 4));
+  const longs = Array.from({ length: padded.length / 4 }, (_, i) => Buffer.from(padded).readUInt32LE(i * 4));
+  add('tiff-iptc.tif', I.tiff({ ifd0: [{ tag: 0x0100, type: T.SHORT, value: 2 }, { tag: 0x0101, type: T.SHORT, value: 2 }, { tag: 0x83bb, type: T.LONG, value: longs }] }), 'IPTC in tag 33723 as LONG');
+  add('png-iptc.png', I.png({ before: [P.rawProfile('iptc', I.psResource(0x0404, iptcBlock))] }), 'IPTC raw profile wrapped in Photoshop resources');
+
+  /* ---------------- HEIC and AVIF ---------------- */
+  add('heic-camera.heic', HF.cameraHeic({ rotation: 1, mirror: 0 }), 'grid of HEVC tiles, thumbnail, depth map, Exif and XMP items');
+  add('avif-structural.avif', HF.heif({
+    brand: 'avif', compatible: ['mif1', 'avif', 'miaf'],
+    items: [
+      { id: 1, type: 'av01', data: HF.placeholder(), props: [HF.prop.av1C({ bits: 10 }), HF.prop.ispe(40, 30), HF.prop.pixi([10, 10, 10]), HF.prop.icc(iccProfile)] },
+      { id: 2, type: 'av01', hidden: true, data: HF.placeholder(), props: [HF.prop.av1C({ monochrome: true }), HF.prop.ispe(40, 30), HF.prop.auxC(HF.ALPHA)] },
+      { id: 3, type: 'Exif', data: HF.exifItem(I.cameraExif({ gps: false, makerNote: false })), method: 1 },
+      { id: 4, type: 'mime', contentType: 'application/rdf+xml', data: I.utf8(xmpPacket) },
+    ],
+    refs: [{ type: 'auxl', from: 2, to: [1] }, { type: 'cdsc', from: 3, to: [1] }, { type: 'cdsc', from: 4, to: [1] }],
+  }), 'AV1 with alpha, ICC, Exif in idat and XMP');
+
   /* ---------------- Damaged ---------------- */
   const goodJpeg = files.find((f) => f.name === 'jpeg-structural.jpg').data;
   add('bad-jpeg-truncated.jpg', goodJpeg.subarray(0, 60));
@@ -119,6 +142,13 @@ function corpus(bases = {}) {
   add('bad-gif-junk-block.gif', I.concat(I.gif().subarray(0, -1), [0x99, 0x3b]));
   add('bad-webp-no-bitstream.webp', W.riff([W.chunk('EXIF', I.cameraExif())]));
   add('bad-webp-truncated.webp', W.riff([W.vp8x({ width: 4, height: 4 }), W.vp8(4, 4)]).subarray(0, 30));
+  const goodHeic = files.find((f) => f.name === 'heic-camera.heic').data;
+  add('bad-heic-truncated.heic', goodHeic.subarray(0, goodHeic.length - 20));
+  add('bad-heic-iloc.heic', (() => {
+    const bad = Uint8Array.from(goodHeic);
+    bad.set([0xff, 0xff], Buffer.from(bad).indexOf('iloc') + 10); // more items than the box holds
+    return bad;
+  })());
   add('bad-tiff-header.tif', I.concat('II', [42, 0], [0xff, 0xff, 0xff, 0x7f], new Uint8Array(8)));
   add('bad-tiff-bad-counts.tif', I.tiff({ ifd0: [
     { tag: 0x0100, type: T.SHORT, value: 1 },

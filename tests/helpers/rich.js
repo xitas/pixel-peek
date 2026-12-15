@@ -12,6 +12,11 @@ const ZIP = I.concat('PK\x03\x04', new Uint8Array(40));
 /** A small JPEG thumbnail of a different picture: what a crop after the fact leaves. */
 const oldThumbnail = async () => R.u8(await R.sharp(R.pixels(40, 30, 3, 7), { raw: { width: 40, height: 30, channels: 3 } }).jpeg().toBuffer());
 
+// Photoshop data as Photoshop writes it: resolution info, the IPTC block and its digest.
+const RESOLUTION = I.psResource(0x03ed, I.concat(I.be32(72 << 16), [0, 1, 0, 1], I.be32(72 << 16), [0, 1, 0, 1]));
+const DIGEST = I.psResource(0x0425, new Uint8Array(16).fill(0xab));
+const photoshopIptc = () => I.concat(RESOLUTION, I.psResource(0x0404, I.iim(I.IPTC_FIELDS)), DIGEST);
+
 const richXmp = (thumb) => I.xmp({ rights: 'CC0', extra: `${I.XMP_HISTORY}<exif:GPSLatitude>48,51.5N</exif:GPSLatitude><tiff:Make>TestCam</tiff:Make>${I.xmpThumbnail(thumb)}` });
 
 const FILES = {
@@ -21,7 +26,7 @@ const FILES = {
     const second = R.u8(await R.encode.jpeg(24, 16));
     const segments = (offset) => [
       J.exif(I.cameraExif({ orientation: 6, thumbnail: thumb })), J.xmp(richXmp(thumb)), ...J.icc(I.icc(), 2), J.com('a private note'),
-      J.photoshop({ thumbnail: thumb, iptc: true }), I.jpegSeg(0xe4, I.concat('Meta\0', new Uint8Array(30))),
+      J.photoshop({ thumbnail: thumb, iptc: I.iim(I.IPTC_FIELDS), extra: [RESOLUTION, DIGEST] }), I.jpegSeg(0xe4, I.concat('Meta\0', new Uint8Array(30))),
       J.mpfIndex([[0x030000, 0, 0], [0x000000, second.length, offset]]),
     ];
     const draft = I.injectJpeg(main, segments(0));
@@ -34,7 +39,7 @@ const FILES = {
     const chunks = [
       P.iccp('Test profile', I.icc()), P.gama(), P.time(), P.exif(I.cameraExif({ orientation: 6, thumbnail: thumb })),
       P.text('Author', 'Ann Example'), P.text('Software', 'Editor 2'), P.text('Creation Time', '2024-05-06'), P.text('Comment', 'a private note'),
-      P.ztxt('Description', 'by the sea'), P.itxt('XML:com.adobe.xmp', richXmp(thumb), { compressed: true }), I.pngChunk('prVt', 'private data'),
+      P.ztxt('Description', 'by the sea'), P.rawProfile('8bim', photoshopIptc()), P.itxt('XML:com.adobe.xmp', richXmp(thumb), { compressed: true }), I.pngChunk('prVt', 'private data'),
     ];
     return I.concat(real.subarray(0, 33), chunks, real.subarray(33), ZIP);
   },
@@ -66,4 +71,4 @@ const FILES = {
   },
 };
 
-module.exports = { FILES, ZIP, oldThumbnail };
+module.exports = { FILES, ZIP, RESOLUTION, DIGEST, oldThumbnail };

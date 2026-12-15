@@ -5,7 +5,8 @@
  * or rewritten, image data (IDAT, and fdAT for animation) is copied as is.
  *   eXIf          rewritten with the kept tags
  *   tEXt zTXt iTXt by what their keyword holds (author, dates, software, text),
- *                 XMP rewritten (as uncompressed iTXt) or dropped
+ *                 XMP rewritten (as uncompressed iTXt) or dropped, raw IPTC
+ *                 profiles cleaned field by field (rewritten as tEXt)
  *   tIME          with the dates
  *   iCCP sRGB gAMA cHRM cICP mDCV cLLI only when the color profile is removed
  * Every chunk's checksum is checked first: a damaged file is refused.
@@ -20,6 +21,8 @@
   const CE = global.PixelPeekCleanExif || require('./exif.js');
   const CX = global.PixelPeekCleanXmp || require('./xmp.js');
   const { PERSONAL, EXIF_OPTIONS } = global.PixelPeekCleanJpeg || require('./jpeg.js');
+  const { decodeRawProfile } = global.PixelPeekPng || require('../formats/png.js');
+  const CI = global.PixelPeekCleanIptc || require('./iptc.js');
 
   const { CleanRefused } = CE;
   const refuse = (why) => {
@@ -62,6 +65,24 @@
     if (/^(software)$/i.test(keyword)) return 'software';
     if (/^(source|camera|make|model)$/i.test(keyword)) return 'camera';
     return 'text';
+  }
+
+  /** An ImageMagick-style raw profile text: "\n<type>\n<size>\n<hex, 72 digits a line>\n". */
+  function encodeRawProfile(type, data) {
+    let hex = '';
+    for (let i = 0; i < data.length; i++) hex += (i && i % 36 === 0 ? '\n' : '') + data[i].toString(16).padStart(2, '0');
+    return `\n${type}\n${String(data.length).padStart(8)}\n${hex}\n`;
+  }
+
+  /** The text of a tEXt, zTXt or iTXt chunk after its keyword, or null if it can't be read. */
+  async function chunkText(type, body, budget) {
+    if (type === 'tEXt') return body;
+    if (type === 'zTXt') return inflate(body.subarray(1), budget);
+    const compressed = body[0] === 1;
+    const lang = body.indexOf(0, 2);
+    const translated = lang < 0 ? -1 : body.indexOf(0, lang + 1);
+    if (translated < 0) return null;
+    return compressed ? inflate(body.subarray(translated + 1), budget) : body.subarray(translated + 1);
   }
 
   /**
@@ -145,7 +166,19 @@
         } else if (/^Raw profile type xmp$/i.test(keyword)) {
           keep = !(options.xmp || personal);
         } else if (/^Raw profile type (iptc|8bim)$/i.test(keyword)) {
-          keep = !personal;
+          const text = await chunkText(type, data.subarray(nul + 1), budget);
+          const profile = text && decodeRawProfile(latin1.decode(text));
+          // IPTC itself, or wrapped in Photoshop resources; anything unreadable goes whole.
+          const result = !profile ? { damaged: 'unreadable' } : profile[0] === 0x1c ? CI.removeFields(profile, options) : CI.cleanPhotoshop(profile, options);
+          if (result.damaged) {
+            keep = !(personal || options.xmp);
+            what = `${keyword}, removed whole as it is damaged`;
+          } else if (result.removed.length) {
+            removed.push(...result.removed.map((r) => (profile[0] === 0x1c ? `IPTC: ${r}` : r)));
+            if (result.bytes) replacement = chunk('tEXt', Uint8Array.from(`${keyword}\0${encodeRawProfile(keyword.slice(17).toLowerCase(), result.bytes)}`, (c) => c.charCodeAt(0)));
+            else keep = false;
+            what = result.bytes ? null : `${keyword}, now empty`;
+          }
         } else if (/^Raw profile type (icc|icm)$/i.test(keyword)) {
           keep = !options.colorProfile;
         } else {
@@ -180,7 +213,7 @@
   }
 
   const api = {
-    COLOR, crc32, chunk, textOption, cleanPng,
+    COLOR, crc32, chunk, textOption, encodeRawProfile, cleanPng,
   };
 
   // A worker can't load script files from file://, so it is built from this source (see worker.js).

@@ -35,6 +35,8 @@
     const findings = [];
     const add = (level, id, title, detail) => findings.push({ level, id, title, detail });
     const f = result.exif ? result.exif.fields : {};
+    const iptc = result.iptc ? result.iptc.fields : {};
+    const many = (v) => (Array.isArray(v) ? v.join(', ') : v);
 
     /* ---------- High ---------- */
     if (result.gps && result.gps.coordinates) {
@@ -51,9 +53,14 @@
       xmpValue(result, 'dc:creator') && `creator: ${xmpValue(result, 'dc:creator')}`,
       xmpValue(result, 'photoshop:Credit') && `credit: ${xmpValue(result, 'photoshop:Credit')}`,
       xmpValue(result, 'dc:rights') && `rights: ${xmpValue(result, 'dc:rights')}`,
+      iptc.creator && `IPTC creator: ${many(iptc.creator)}`,
+      iptc.credit && `IPTC credit: ${iptc.credit}`,
+      iptc.copyright && `IPTC copyright: ${iptc.copyright}`,
       ...result.text.filter((t) => /^(author|copyright|creator|artist|owner)$/i.test(t.key)).map((t) => `${t.key.toLowerCase()}: ${t.value}`),
     ];
     if (names.some(Boolean)) add('high', 'names', 'Owner, artist or author names', `Names can identify who took or owns the photo (${list(names)}).`);
+    const places = [iptc.location, iptc.city, iptc.region, iptc.country];
+    if (places.some(Boolean)) add('high', 'places', 'Place names', `Where the photo was taken or what it shows (${list(places)}), written in the IPTC data.`);
     const changed = (checks.thumbnails || []).filter((t) => t.same === false);
     if (changed.length) {
       add('high', 'thumbnail', 'Embedded thumbnail differs', `The embedded thumbnail shows a different picture. It may reveal what was cropped out (${list(changed.map((t) => `${t.source} thumbnail`))}).`);
@@ -61,7 +68,7 @@
 
     /* ---------- Medium ---------- */
     if (result.gps && !result.gps.coordinates) add('medium', 'gps-other', 'GPS data without a position', 'The file holds GPS data, such as altitude, direction or time, but no position.');
-    const dates = [f.dateTaken, !f.dateTaken && f.dateDigitized, result.gps && result.gps.timestamp && `GPS ${result.gps.timestamp}`, xmpValue(result, 'exif:DateTimeOriginal'), xmpValue(result, 'photoshop:DateCreated')];
+    const dates = [f.dateTaken, !f.dateTaken && f.dateDigitized, result.gps && result.gps.timestamp && `GPS ${result.gps.timestamp}`, xmpValue(result, 'exif:DateTimeOriginal'), xmpValue(result, 'photoshop:DateCreated'), iptc.dateCreated && `IPTC ${iptc.dateCreated}`];
     if (dates.some(Boolean)) add('medium', 'date', 'Exact capture date and time', `When the photo was taken (${list(dates)}). It can show where someone was and when.`);
     const camera = [f.make, f.model, f.lensModel, xmpValue(result, 'tiff:Make'), xmpValue(result, 'tiff:Model')];
     if (camera.some(Boolean)) add('medium', 'camera', 'Camera make and model', `The device used (${list([...new Set(camera.filter(Boolean))])}) helps tell one person's photos from another's.`);
@@ -77,11 +84,9 @@
       ...result.text.filter((t) => !/^(author|copyright|creator|artist|owner)$/i.test(t.key)).map((t) => t.key),
       f.description && 'description', f.userComment && 'user comment', f.keywords && 'keywords',
       xmpValue(result, 'dc:title') && 'XMP title', xmpValue(result, 'dc:description') && 'XMP description', xmpValue(result, 'dc:subject') && 'XMP keywords',
+      iptc.title && 'IPTC title', iptc.caption && 'IPTC caption', iptc.keywords && 'IPTC keywords', iptc.instructions && 'IPTC instructions',
     ];
     if (texts.some(Boolean)) add('medium', 'text', 'Comments and text', `Text stored in the file (${list([...new Set(texts.filter(Boolean))])}) can say more than intended.`);
-    if (Object.fromEntries(result.encoding)['IPTC / Photoshop IRB'] || Object.fromEntries(result.encoding)['IPTC-NAA']) {
-      add('medium', 'iptc', 'IPTC data', "Photoshop and IPTC data that PixelPeek can't read; it can hold names, captions and places.");
-    }
     const extra = (result.multiPicture || []).slice(1);
     if (extra.length) {
       add('medium', 'extra-images', `${extra.length} extra image${extra.length === 1 ? '' : 's'}`, `The file holds more images than the one shown (${list(extra.map((m) => `${m.type}, ${kb(m.size)}`))}).`);

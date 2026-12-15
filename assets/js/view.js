@@ -13,14 +13,18 @@
   'use strict';
 
   const { fmtInt } = global.PixelPeekBytes || require('./bytes.js');
+  const { FIELDS: IPTC_FIELDS } = global.PixelPeekIptc || require('./iptc.js');
 
   /* ------------------------------------------------------------------ *
    * Limits for accepted files
    * ------------------------------------------------------------------ */
   const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100 MB
   const LARGE_FILE_SIZE = 25 * 1024 * 1024;
-  const ACCEPTED_EXTENSIONS = ['jpg', 'jpeg', 'jpe', 'jfif', 'png', 'apng', 'webp', 'gif', 'tif', 'tiff'];
-  const ACCEPTED_MIME = ['image/jpeg', 'image/pjpeg', 'image/png', 'image/apng', 'image/webp', 'image/gif', 'image/tiff', 'image/tiff-fx'];
+  const ACCEPTED_EXTENSIONS = ['jpg', 'jpeg', 'jpe', 'jfif', 'png', 'apng', 'webp', 'gif', 'tif', 'tiff', 'heic', 'heif', 'hif', 'avif'];
+  const ACCEPTED_MIME = [
+    'image/jpeg', 'image/pjpeg', 'image/png', 'image/apng', 'image/webp', 'image/gif', 'image/tiff', 'image/tiff-fx',
+    'image/heic', 'image/heif', 'image/heic-sequence', 'image/heif-sequence', 'image/avif',
+  ];
 
   /* ------------------------------------------------------------------ *
    * Formatting helpers
@@ -102,12 +106,14 @@
     exif: 'Reading EXIF…',
     icc: 'Reading the color profile…',
     xmp: 'Reading XMP…',
+    iptc: 'Reading IPTC…',
     text: 'Reading embedded text…',
   };
 
   /** Why the preview can't be shown. */
   function previewProblem(result) {
     if (result.kind === 'tiff') return "Most browsers can't display TIFF images. The metadata was still read from the file.";
+    if (result.kind === 'heic') return `Most browsers can't display ${result.format} images; Safari can. The metadata was still read from the file.`;
     return "Your browser couldn't display this image: its image data may be damaged, or use a feature the browser doesn't support. The metadata was still read from the file.";
   }
 
@@ -128,7 +134,7 @@
     const mimeOk = ACCEPTED_MIME.includes(type);
     if (!extOk && !mimeOk) {
       const what = type || (ext ? `.${ext}` : 'unknown type');
-      return `"${file.name}" (${what}) isn't a supported format. Please choose a JPEG, PNG, WebP, GIF or TIFF image.`;
+      return `"${file.name}" (${what}) isn't a supported format. Please choose a JPEG, PNG, WebP, GIF, TIFF, HEIC or AVIF image.`;
     }
     return null;
   }
@@ -258,7 +264,15 @@
         ].filter((r) => r.key === 'coordinates' || hasValue(r.value))
       : null;
 
-    return { pasted, w, h: hgt, pixelCount, basic, additional, analysis, camera, hasCamera, exifRows, exifVisible, gps };
+    // Repeated fields (keywords, creators) are listed on one row.
+    const iptc = result.iptc
+      ? IPTC_FIELDS.map((f) => {
+          const v = result.iptc.fields[f.key];
+          return { key: f.key, label: f.label, value: Array.isArray(v) ? v.join(', ') : v, mono: false };
+        }).filter((r) => hasValue(r.value))
+      : null;
+
+    return { pasted, w, h: hgt, pixelCount, basic, additional, analysis, camera, hasCamera, exifRows, exifVisible, gps, iptc };
   }
 
   /** A scaled-down sample can miss single pixels, so only a full check or the format itself proves opacity. */
@@ -308,6 +322,7 @@
       tiff: result.exif && !hasExif(result) ? rowsToObject(model.exifRows.filter((r) => hasValue(r.value))) : null,
       gps: result.gps,
       xmp: result.xmp && result.xmp.fields.length ? Object.fromEntries(result.xmp.fields.map((f) => [f.key, f.value])) : null,
+      iptc: result.iptc ? { characterSet: result.iptc.charset, ...result.iptc.fields } : null,
       embeddedText: result.text.length ? result.text : null,
       rawTags: result.exif
         ? Object.fromEntries(result.exif.groups.map((g) => [g.name, Object.fromEntries(g.tags.map((t) => [`${t.name} (${t.id})`, t.value]))]))
@@ -361,6 +376,7 @@
     else items.push({ status: 'none', label: 'GPS location', detail: 'Not present' });
     items.push(result.icc ? { status: 'ok', label: 'Color profile', detail: result.icc.description || 'Embedded' } : { status: 'none', label: 'Color profile', detail: 'None embedded' });
     items.push(result.xmp ? { status: 'ok', label: 'XMP packet', detail: plural(result.xmp.fields.length, 'recognized field') } : { status: 'none', label: 'XMP packet', detail: 'Not present' });
+    if (result.iptc) items.push({ status: 'ok', label: 'IPTC data', detail: plural(model.iptc.length, 'common field') });
     if (result.text.length) items.push({ status: 'ok', label: 'Embedded text', detail: plural(result.text.length, 'entry', 'entries') });
     if (result.animation) items.push({ status: 'ok', label: 'Animation', detail: plural(result.animation.frames, 'frame') });
 

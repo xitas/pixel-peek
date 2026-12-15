@@ -77,8 +77,8 @@ test('explains rejected and unsupported files', async ({ page }) => {
   await expect(page.locator('#upload-error')).toBeVisible();
   await expect(page.locator('#upload-error-text')).toContainText("isn't a supported format");
 
-  await page.setInputFiles('#file-input', payload('photo.png', Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypheic0000mif1heic')])));
-  await expect(page.locator('#upload-error-text')).toHaveText("HEIC/HEIF files aren't supported. PixelPeek can read JPEG, PNG, WebP, GIF and TIFF images.");
+  await page.setInputFiles('#file-input', payload('clip.png', Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom0000mp41isom')])));
+  await expect(page.locator('#upload-error-text')).toHaveText("Video and other MP4-type files aren't supported. PixelPeek can read JPEG, PNG, WebP, GIF, TIFF, HEIC and AVIF images.");
   await expect(page.locator('#results')).toBeHidden();
 
   await page.click('#error-dismiss');

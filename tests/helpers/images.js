@@ -348,6 +348,36 @@ function xmp({ creatorTool = 'PixelPeek Builder 1.0', title = 'Sunset &amp; <sea
 /* ------------------------------------------------------------------ *
  * JPEG
  * ------------------------------------------------------------------ */
+/* ------------------------------------------------------------------ *
+ * IPTC (IIM) and Photoshop resources
+ * ------------------------------------------------------------------ */
+/** One Photoshop resource block: "8BIM", id, a padded Pascal name, size, data and padding. */
+const psResource = (id, data, name = '') =>
+  concat('8BIM', be16(id), name.length, name, name.length & 1 ? null : 0, be32(bytes(data).length), data, bytes(data).length & 1 ? 0 : null);
+
+/**
+ * An IIM block from [record, number, value] fields. Strings are written as
+ * Latin-1, or as UTF-8 with the character set field (1:90) when `utf8`.
+ * Values of 32 KB and more are written as extended datasets.
+ */
+function iim(fields, { utf8: inUtf8 = false } = {}) {
+  const encode = (v) => (typeof v === 'string' ? (inUtf8 ? utf8(v) : bytes(v)) : bytes(v));
+  const parts = inUtf8 ? [[0x1c, 1, 90, 0, 3, 0x1b, 0x25, 0x47]] : [];
+  for (const [record, number, value] of fields) {
+    const data = encode(value);
+    parts.push(concat([0x1c, record, number], data.length > 0x7fff ? [0x80, 4, ...be32(data.length)] : be16(data.length), data));
+  }
+  return concat(parts);
+}
+
+/** Every field PixelPeek shows, and some it only removes. */
+const IPTC_FIELDS = [
+  [2, 0, [0, 4]], [2, 5, 'Harbour at dusk'], [2, 120, 'Boats in the old harbour'], [2, 25, 'boats'], [2, 25, 'harbour'], [2, 25, 'evening'],
+  [2, 80, 'Ann Example'], [2, 110, 'Example Agency'], [2, 115, 'Example Archive'], [2, 116, '(c) 2024 Ann Example'],
+  [2, 90, 'Porto'], [2, 95, 'Norte'], [2, 101, 'Portugal'], [2, 92, 'Ribeira'], [2, 100, 'PRT'], [2, 55, '20240506'], [2, 60, '193000+0100'],
+  [2, 40, 'Not for sale'], [2, 105, 'Harbour'], [2, 65, 'Editor'], [2, 70, '2.0'], [2, 118, 'ann@example.com'], [2, 10, '5'],
+];
+
 const jpegSeg = (marker, payload) => {
   const p = bytes(payload);
   return concat(0xff, marker, be16(p.length + 2), p);
@@ -383,12 +413,14 @@ const J = {
     ] });
     return jpegSeg(0xe2, concat('MPF\0', index));
   },
-  /** Photoshop resources (APP13) holding a JPEG thumbnail, and optionally IPTC data. */
-  photoshop: ({ thumbnail = null, iptc = false, legacy = false } = {}) => {
-    const resource = (id, data) => concat('8BIM', be16(id), [0, 0], be32(data.length), data, data.length & 1 ? 0 : null);
-    const parts = [];
-    if (iptc) parts.push(resource(0x0404, concat([0x1c, 2, 0x50], be16(3), 'Ann')));
-    if (thumbnail) parts.push(resource(legacy ? 0x0409 : 0x040c, concat(be32(1), be32(160), be32(120), be32(480), be32(57600), be32(thumbnail.length), be16(24), be16(1), thumbnail)));
+  /**
+   * Photoshop resources (APP13) holding a JPEG thumbnail, and optionally IPTC
+   * data: `true` for one creator, or an IIM block (see iim()); `extra` resources go first.
+   */
+  photoshop: ({ thumbnail = null, iptc = false, legacy = false, extra = [] } = {}) => {
+    const parts = [...extra];
+    if (iptc) parts.push(psResource(0x0404, iptc === true ? concat([0x1c, 2, 0x50], be16(3), 'Ann') : iptc));
+    if (thumbnail) parts.push(psResource(legacy ? 0x0409 : 0x040c, concat(be32(1), be32(160), be32(120), be32(480), be32(57600), be32(thumbnail.length), be16(24), be16(1), thumbnail)));
     return jpegSeg(0xed, concat('Photoshop 3.0\0', parts));
   },
   iptc: () => jpegSeg(0xed, concat('Photoshop 3.0\0', '8BIM', new Uint8Array(8))),
@@ -649,6 +681,7 @@ module.exports = {
   bytes, concat, utf8, be16, be32, le16, le24, le32, crc32, deflate,
   T, TYPE_SIZES, tiff, cameraExif, icc, xmp, xmpThumbnail, XMP_HISTORY,
   J, jpeg, jpegSeg, injectJpeg,
+  iim, psResource, IPTC_FIELDS,
   P, png, pngChunk,
   gif, lzw,
   W,

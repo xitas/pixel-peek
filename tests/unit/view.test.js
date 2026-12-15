@@ -59,8 +59,8 @@ describe('view.js: validation', () => {
     assert.equal(V.validateFile(file('a.png', 0)), '"a.png" is empty (0 bytes).');
     assert.equal(V.validateFile(file('big.png', V.MAX_FILE_SIZE + 1)), '"big.png" is too large (just over 100 MB). The limit is 100 MB.');
     assert.equal(V.validateFile(file('big.png', 262144000)), '"big.png" is too large (250.00 MB). The limit is 100 MB.');
-    assert.equal(V.validateFile(file('a.bmp', 5, 'image/bmp')), '"a.bmp" (image/bmp) isn\'t a supported format. Please choose a JPEG, PNG, WebP, GIF or TIFF image.');
-    assert.equal(V.validateFile(file('README', 5)), '"README" (unknown type) isn\'t a supported format. Please choose a JPEG, PNG, WebP, GIF or TIFF image.');
+    assert.equal(V.validateFile(file('a.bmp', 5, 'image/bmp')), '"a.bmp" (image/bmp) isn\'t a supported format. Please choose a JPEG, PNG, WebP, GIF, TIFF, HEIC or AVIF image.');
+    assert.equal(V.validateFile(file('README', 5)), '"README" (unknown type) isn\'t a supported format. Please choose a JPEG, PNG, WebP, GIF, TIFF, HEIC or AVIF image.');
   });
 });
 

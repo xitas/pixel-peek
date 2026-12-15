@@ -2,7 +2,8 @@
  * PixelPeek – jpeg.js
  *
  * JPEG marker walk: frame header, quantization (quality estimate), JFIF,
- * EXIF, XMP, ICC (multi-segment), Adobe, MPF, IPTC and comments.
+ * EXIF, XMP, ICC (multi-segment), Adobe, MPF, Photoshop data (IPTC,
+ * thumbnail) and comments.
  *
  * Pure: bytes in, data out. No DOM, no network access, nothing is persisted.
  * Global: PixelPeekJpeg (also module.exports in Node).
@@ -13,6 +14,7 @@
   const { decodeText, ascii, cleanText, addText, pad2 } = global.PixelPeekBytes || require('../bytes.js');
   const { parseTiff, getTag } = global.PixelPeekTiff || require('../tiff.js');
   const { parseIcc } = global.PixelPeekIcc || require('../icc.js');
+  const { readResources, PHOTOSHOP_IPTC } = global.PixelPeekIptc || require('../iptc.js');
 
   /* ================================================================== *
    * JPEG
@@ -72,7 +74,6 @@
     0x000000: 'Unspecified image (often a depth or gain map)',
   };
   const MAX_MPF_IMAGES = 64;
-  const MAX_PHOTOSHOP_RESOURCES = 1000;
   const MAX_THUMBNAIL_BYTES = 256 * 1024;
 
   /**
@@ -95,23 +96,14 @@
   }
 
   /** The JPEG thumbnail in Photoshop resources (APP13: 8BIM 0x040C, or 0x0409 from Photoshop 4), or null. */
-  function photoshopThumbnail(bytes, start, end) {
+  function photoshopThumbnail(bytes, start, end, resources = readResources(bytes, start, end).resources) {
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    let p = start;
-    for (let n = 0; n < MAX_PHOTOSHOP_RESOURCES && p + 12 <= end; n++) {
-      if (ascii(bytes, p, 4) !== '8BIM') return null;
-      const id = view.getUint16(p + 4);
-      const nameLength = bytes[p + 6];
-      const sizeAt = p + 6 + ((nameLength + 2) & ~1); // a Pascal string padded to an even length
-      if (sizeAt + 4 > end) return null;
-      const size = view.getUint32(sizeAt);
-      const data = sizeAt + 4;
-      if (data + size > end) return null;
-      if ((id === 0x040c || id === 0x0409) && size > 28 && view.getUint32(data) === 1) {
-        const jpeg = bytes.subarray(data + 28, data + size);
+    for (const r of resources) {
+      const size = r.dataEnd - r.dataStart;
+      if ((r.id === 0x040c || r.id === 0x0409) && size > 28 && view.getUint32(r.dataStart) === 1) {
+        const jpeg = bytes.subarray(r.dataStart + 28, r.dataEnd);
         return jpeg.length <= MAX_THUMBNAIL_BYTES && jpeg[0] === 0xff && jpeg[1] === 0xd8 ? jpeg.slice() : null;
       }
-      p = data + size + (size & 1);
     }
     return null;
   }
@@ -127,7 +119,7 @@
     let lumaQuantSum = null;
     let lumaQuantBits = 8;
     let hasMpf = false;
-    let hasIptc = false;
+    let photoshopResources = 0;
 
     let steps = 0;
     while (off + 4 <= len) {
@@ -181,9 +173,13 @@
           }
         }
       } else if (marker === 0xed && ascii(bytes, d, 14) === 'Photoshop 3.0\0') {
-        hasIptc = true;
-        const thumbnail = photoshopThumbnail(bytes, d + 14, d + dLen);
+        const { resources, damaged } = readResources(bytes, d + 14, d + dLen);
+        photoshopResources += resources.length;
+        if (damaged) out.warnings.push(`The Photoshop data (APP13) is damaged (${damaged}); only part of it was read.`);
+        const thumbnail = photoshopThumbnail(bytes, d + 14, d + dLen, resources);
         if (thumbnail && !out.thumbnails.some((t) => t.source === 'Photoshop')) out.thumbnails.push({ source: 'Photoshop', bytes: thumbnail });
+        const iptc = resources.find((r) => r.id === PHOTOSHOP_IPTC);
+        if (iptc && !out.iptcBytes) out.iptcBytes = bytes.slice(iptc.dataStart, iptc.dataEnd);
       } else if (marker === 0xee && ascii(bytes, d, 5) === 'Adobe' && dLen >= 12) {
         adobeTransform = bytes[d + 11];
       } else if (marker === 0xfe) {
@@ -263,7 +259,7 @@
     }
     if (adobeTransform !== null) out.encoding.push(['Adobe APP14 segment', ['None (RGB/CMYK)', 'YCbCr', 'YCCK'][adobeTransform] || `Transform ${adobeTransform}`]);
     if (hasMpf) out.encoding.push(['Multi-Picture Format', 'Yes – file contains additional embedded images']);
-    if (hasIptc) out.encoding.push(['IPTC / Photoshop IRB', 'Present (not decoded)']);
+    if (photoshopResources) out.encoding.push(['Photoshop data (APP13)', `${photoshopResources} resource${photoshopResources === 1 ? '' : 's'}`]);
 
     if (icc.length) {
       icc.sort((a, b) => a.seq - b.seq);

@@ -5,7 +5,8 @@
  * dropped or rewritten, and the image data is copied byte for byte.
  *   APP1  EXIF (rewritten with the kept tags) and XMP (rewritten or dropped)
  *   APP2  the color profile, and the multi-picture index with its images
- *   APP13 Photoshop data (IPTC and its thumbnail)
+ *   APP13 Photoshop data: IPTC fields one by one, the thumbnail, and the
+ *         IPTC digest once the IPTC changes; damaged data is removed whole
  *   COM   comments; and unknown APP segments, and data after the end
  * Markers between progressive scans are handled too. Anything unclear
  * (a broken segment, no end marker) makes it refuse.
@@ -20,6 +21,7 @@
   const { appSegment } = global.PixelPeekHidden || require('../hidden.js');
   const CE = global.PixelPeekCleanExif || require('./exif.js');
   const CX = global.PixelPeekCleanXmp || require('./xmp.js');
+  const CI = global.PixelPeekCleanIptc || require('./iptc.js');
 
   const { CleanRefused } = CE;
   const refuse = (why) => {
@@ -162,8 +164,19 @@
         keep = !options.thumbnails;
         what = 'Flashpix data';
       } else if (marker === 0xed && id.startsWith('Photoshop 3.0\0')) {
-        keep = !personal;
-        what = 'Photoshop data (IPTC, thumbnail)';
+        const result = CI.cleanPhotoshop(data.subarray(14), options);
+        if (result.damaged) {
+          // Damaged data can't be edited safely: it goes whole, or stays as it is.
+          keep = !(personal || options.xmp);
+          what = 'Photoshop data, removed whole as it is damaged';
+        } else if (result.removed.length) {
+          removed.push(...result.removed);
+          if (result.bytes) replacement = segment(0xed, concat(data.subarray(0, 14), result.bytes));
+          else {
+            keep = false;
+            what = 'Photoshop data, now empty';
+          }
+        }
       } else if (marker === 0xe0 && id.startsWith('JFXX\0')) {
         keep = !options.thumbnails;
         what = 'JFIF thumbnail';

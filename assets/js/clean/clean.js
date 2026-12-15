@@ -20,7 +20,7 @@
 
   /** The checkboxes, in order. `on` is the default. */
   const OPTIONS = [
-    { key: 'location', label: 'Location', on: true, hint: 'GPS position, and place names in XMP' },
+    { key: 'location', label: 'Location', on: true, hint: 'GPS position, and place names in XMP and IPTC' },
     { key: 'camera', label: 'Camera and serial numbers', on: true, hint: 'Make, model, lens, serial numbers, capture settings and maker notes' },
     { key: 'dates', label: 'Dates', on: true, hint: 'When it was taken, digitized and changed' },
     { key: 'owner', label: 'Owner, author and copyright', on: true, hint: 'Names of the owner, artist, author and rights holder' },
@@ -56,6 +56,15 @@
   const CLEANERS = { jpeg: cleanJpeg, png: cleanPng, webp: cleanWebp, gif: cleanGif };
   const CLEANABLE = Object.keys(CLEANERS);
 
+  /** Why a file can't be cleaned, or null if it can. */
+  function notCleanable(kind, format = kind && kind.toUpperCase()) {
+    if (CLEANERS[kind]) return null;
+    if (kind === 'tiff') return "Cleaning TIFF files isn't supported yet";
+    // Their items say where their data lies: removing any of it means rewriting those offsets.
+    if (kind === 'heic' || kind === 'avif') return `Cleaning ${format} files isn't supported yet: it means rewriting where each part of the file lies`;
+    return 'Only JPEG, PNG, WebP and GIF files can be cleaned';
+  }
+
   /** Warnings that mean a file can't be read properly. */
   const damage = (result) => result.warnings.filter((w) => /truncated|could not be read|missing|Unexpected/i.test(w));
 
@@ -68,8 +77,8 @@
    */
   async function cleanFile(bytes, options) {
     const kind = detectFormat(bytes);
-    if (kind === 'tiff') throw new CleanRefused("Cleaning TIFF files isn't supported yet, so nothing was changed.");
-    if (!CLEANERS[kind]) throw new CleanRefused('Only JPEG, PNG, WebP and GIF files can be cleaned.');
+    const why = notCleanable(kind);
+    if (why) throw new CleanRefused(['tiff', 'heic', 'avif'].includes(kind) ? `${why}, so nothing was changed.` : `${why}.`);
     if (!ALL.some((k) => options[k])) throw new CleanRefused('Nothing is selected to remove.');
     const before = await analyze(bytes.slice().buffer);
     const { bytes: cleaned, removed } = await CLEANERS[kind](bytes, options);
@@ -94,7 +103,7 @@
   }
 
   const api = {
-    OPTIONS, ALL, PRESETS, KEEP_BY_DEFAULT, CLEANABLE, CleanRefused, optionsFor, presetOf, cleanFile, cleanName,
+    OPTIONS, ALL, PRESETS, KEEP_BY_DEFAULT, CLEANABLE, CleanRefused, notCleanable, optionsFor, presetOf, cleanFile, cleanName,
   };
 
   // A worker can't load script files from file://, so it is built from this source (see worker.js).

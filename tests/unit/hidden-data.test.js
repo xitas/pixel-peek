@@ -169,3 +169,32 @@ describe('unknown segments and chunks', () => {
     assert.deepEqual((await scan(withApp)).unknown, [{ name: 'Application extension (SECRETAPP10)', count: 1, size: 19 }, { name: 'Extension 0x99', count: 1, size: 5 }]);
   });
 });
+
+describe('HEIC and AVIF', () => {
+  const HF = require('../helpers/heif.js');
+
+  it('finds data after the last box, unknown boxes and damage', async () => {
+    const file = HF.cameraHeic();
+    assert.deepEqual(await scan(file), { end: file.length, trailing: null, unknown: [] });
+    const zip = I.concat('PK\x03\x04', new Uint8Array(40));
+    const withZip = I.concat(file, zip);
+    assert.deepEqual((await scan(withZip)).trailing, { offset: file.length, size: zip.length, type: 'ZIP archive' });
+    assert.deepEqual((await scan(I.concat(file, [1, 2, 3]))).trailing.size, 3, 'too short for a box');
+    const odd = I.concat(file, HF.box('priv', 'secret data'), HF.box('free', new Uint8Array(4)));
+    assert.deepEqual((await scan(odd)).unknown, [{ name: 'priv box', count: 1, size: 19 }]);
+    assert.deepEqual(await scan(file.subarray(0, file.length - 4)), { end: null, trailing: null, unknown: [] }, 'a box cut off by the end of the file');
+    const real = R.u8(await R.encode.avif());
+    assert.deepEqual((await scan(I.concat(real, zip))).trailing.type, 'ZIP archive');
+  });
+
+  it('lists thumbnails, depth maps and extra images, and their findings', async () => {
+    const P2 = require('../../assets/js/privacy.js');
+    const r = await analyze(HF.cameraHeic());
+    const report = P2.privacyReport(r, { hidden: await scan(HF.cameraHeic()), thumbnails: [{ source: 'HEIC', same: null, score: null }] });
+    const find = (id) => report.findings.find((f) => f.id === id);
+    assert.equal(find('extra-images').detail, 'The file holds more images than the one shown (Depth map, 128 × 128, 24 bytes).');
+    assert.equal(find('thumbnails').detail, 'HEIC thumbnail: a small copy of the image.');
+    assert.equal(find('location').level, 'high');
+    assert.equal(find('technical').detail, "HEIC details such as compression and color depth. They're needed to show the image.");
+  });
+});

@@ -80,11 +80,11 @@
         <p class="dropzone-title">Drop your image here or <button type="button" id="browse-btn" class="link-btn">browse files</button></p>
         <p class="dropzone-hint">You can also paste an image with <kbd>Ctrl</kbd> + <kbd>V</kbd></p>
         <ul class="format-list" id="dropzone-formats" aria-label="Supported formats">
-          <li>JPG</li><li>JPEG</li><li>PNG</li><li>WebP</li><li>GIF</li><li>TIFF</li>
+          <li>JPG</li><li>JPEG</li><li>PNG</li><li>WebP</li><li>GIF</li><li>TIFF</li><li>HEIC</li><li>AVIF</li>
         </ul>
-        <p class="dropzone-limit">Up to 100 MB · TIFF previews depend on browser support</p>
+        <p class="dropzone-limit">Up to 100 MB · TIFF and HEIC previews depend on browser support</p>
         <input type="file" id="file-input" class="visually-hidden" tabindex="-1" aria-hidden="true"
-               accept=".jpg,.jpeg,.jpe,.jfif,.png,.apng,.webp,.gif,.tif,.tiff,image/jpeg,image/png,image/webp,image/gif,image/tiff">
+               accept=".jpg,.jpeg,.jpe,.jfif,.png,.apng,.webp,.gif,.tif,.tiff,.heic,.heif,.hif,.avif,image/jpeg,image/png,image/webp,image/gif,image/tiff,image/heic,image/heif,image/avif">
       </div>
     </section>
 
@@ -270,38 +270,45 @@
           3. exif.js              PixelPeekExif      EXIF and GPS tags, enums, formatting
           4. icc.js               PixelPeekIcc       ICC color profiles
           5. xmp.js               PixelPeekXmp       XMP packets
-          6. formats/jpeg.js      PixelPeekJpeg      JPEG parser
-          7. formats/png.js       PixelPeekPng       PNG parser
-          8. formats/gif.js       PixelPeekGif       GIF parser
-          9. formats/webp.js      PixelPeekWebp      WebP parser
-         10. formats/tiff-file.js PixelPeekTiffFile  TIFF file parser
-         11. metadata.js          PixelPeekMetadata  format detection, analyze()
-         12. reader.js            PixelPeekReader    reads only the parts of a file that are needed
-         13. pixels.js            PixelPeekPixels    opaque, gray and average color checks
-         14. hidden.js            PixelPeekHidden    data after the end, unknown segments
-         15. privacy.js           PixelPeekPrivacy   what the file reveals: High, Medium, Info
-         16. clean/exif.js        PixelPeekCleanExif removes EXIF tags in place
-         17. clean/xmp.js         PixelPeekCleanXmp  removes XMP properties
-         18. clean/jpeg.js        PixelPeekCleanJpeg JPEG cleaner
-         19. clean/png.js         PixelPeekCleanPng  PNG cleaner
-         20. clean/webp.js        PixelPeekCleanWebp WebP cleaner
-         21. clean/gif.js         PixelPeekCleanGif  GIF cleaner
-         22. clean/clean.js       PixelPeekClean     options, presets, cleanFile()
-         23. view.js              PixelPeekView      validation, row, summary and export models
-         24. worker.js            PixelPeekWorker    runs parsing and pixel checks in a worker
-         25. render.js            PixelPeekRender    DOM: cards, rows, copy, toast
-         26. app.js               (none)             DOM: upload, preview, events
+          6. iptc.js              PixelPeekIptc      IPTC fields and Photoshop resources
+          7. isobmff.js           PixelPeekIsobmff   ISOBMFF boxes (HEIC, AVIF)
+          8. formats/jpeg.js      PixelPeekJpeg      JPEG parser
+          9. formats/png.js       PixelPeekPng       PNG parser
+         10. formats/gif.js       PixelPeekGif       GIF parser
+         11. formats/webp.js      PixelPeekWebp      WebP parser
+         12. formats/tiff-file.js PixelPeekTiffFile  TIFF file parser
+         13. formats/heif.js      PixelPeekHeif      HEIC and AVIF parser
+         14. metadata.js          PixelPeekMetadata  format detection, analyze()
+         15. reader.js            PixelPeekReader    reads only the parts of a file that are needed
+         16. pixels.js            PixelPeekPixels    opaque, gray and average color checks
+         17. hidden.js            PixelPeekHidden    data after the end, unknown segments
+         18. privacy.js           PixelPeekPrivacy   what the file reveals: High, Medium, Info
+         19. clean/exif.js        PixelPeekCleanExif removes EXIF tags in place
+         20. clean/xmp.js         PixelPeekCleanXmp  removes XMP properties
+         21. clean/iptc.js        PixelPeekCleanIptc removes IPTC fields, rebuilds Photoshop data
+         22. clean/jpeg.js        PixelPeekCleanJpeg JPEG cleaner
+         23. clean/png.js         PixelPeekCleanPng  PNG cleaner
+         24. clean/webp.js        PixelPeekCleanWebp WebP cleaner
+         25. clean/gif.js         PixelPeekCleanGif  GIF cleaner
+         26. clean/clean.js       PixelPeekClean     options, presets, cleanFile()
+         27. view.js              PixelPeekView      validation, row, summary and export models
+         28. worker.js            PixelPeekWorker    runs parsing and pixel checks in a worker
+         29. render.js            PixelPeekRender    DOM: cards, rows, copy, toast
+         30. app.js               (none)             DOM: upload, preview, events
   -->
   <script src="assets/js/bytes.js"></script>
   <script src="assets/js/tiff.js"></script>
   <script src="assets/js/exif.js"></script>
   <script src="assets/js/icc.js"></script>
   <script src="assets/js/xmp.js"></script>
+  <script src="assets/js/iptc.js"></script>
+  <script src="assets/js/isobmff.js"></script>
   <script src="assets/js/formats/jpeg.js"></script>
   <script src="assets/js/formats/png.js"></script>
   <script src="assets/js/formats/gif.js"></script>
   <script src="assets/js/formats/webp.js"></script>
   <script src="assets/js/formats/tiff-file.js"></script>
+  <script src="assets/js/formats/heif.js"></script>
   <script src="assets/js/metadata.js"></script>
   <script src="assets/js/reader.js"></script>
   <script src="assets/js/pixels.js"></script>
@@ -309,6 +316,7 @@
   <script src="assets/js/privacy.js"></script>
   <script src="assets/js/clean/exif.js"></script>
   <script src="assets/js/clean/xmp.js"></script>
+  <script src="assets/js/clean/iptc.js"></script>
   <script src="assets/js/clean/jpeg.js"></script>
   <script src="assets/js/clean/png.js"></script>
   <script src="assets/js/clean/webp.js"></script>

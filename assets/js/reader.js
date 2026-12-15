@@ -8,8 +8,9 @@
  *   WebP  every chunk header, the chunks the WebP parser reads, and the first
  *         bytes of each image bitstream
  *   other the first 4 KB when the format isn't supported (enough for its name)
- *   TIFF and GIF need the whole file: TIFF tags can point anywhere, and GIF
- *   frames can only be skipped by reading through them.
+ *   TIFF, HEIC, AVIF and GIF need the whole file: TIFF tags and HEIF items
+ *   can point anywhere, and GIF frames can only be skipped by reading
+ *   through them.
  *
  * For PNG and WebP the skipped data is left out of a rebuilt, smaller file
  * whose chunk lengths say what was kept. Each parser reads that file exactly

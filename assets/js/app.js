@@ -364,14 +364,14 @@
     state.checks = {};
     state.cleaned = null;
     releaseThumbnails();
-    state.thumbUrls = result.thumbnails.map((t) => URL.createObjectURL(new Blob([t.bytes], { type: 'image/jpeg' })));
+    state.thumbUrls = result.thumbnails.map((t) => URL.createObjectURL(new Blob([t.bytes], { type: t.mime || 'image/jpeg' })));
     Render.renderPrivacy(Privacy.privacyReport(result));
     els.hiddenData.replaceChildren();
     els.cleanResult.hidden = true;
     els.cleanStatus.textContent = '';
     const cleanable = Clean.CLEANABLE.includes(result.kind);
     els.removeUnsupported.hidden = cleanable;
-    els.removeUnsupported.textContent = cleanable ? '' : result.kind === 'tiff' ? "Cleaning TIFF files isn't supported yet." : 'Only JPEG, PNG, WebP and GIF files can be cleaned.';
+    els.removeUnsupported.textContent = cleanable ? '' : `${Clean.notCleanable(result.kind, result.format)}.`;
     els.removeOptions.disabled = !cleanable;
     els.cleanBtn.disabled = true; // until the checks finish
   }

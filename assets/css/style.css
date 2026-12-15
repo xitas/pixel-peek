@@ -604,6 +604,7 @@ main.container { flex: 1; padding-top: 40px; padding-bottom: 56px; }
 .thumb { display: grid; gap: 4px; max-width: 180px; }
 .thumb img { max-width: 160px; height: auto; border: 1px solid var(--border); border-radius: 6px; }
 .thumb-differs img { border: 2px solid var(--text); }
+.thumb-missing { display: grid; place-items: center; width: 160px; height: 120px; padding: 8px; border: 1px dashed var(--border); border-radius: 6px; color: var(--text-2); font-size: 12.5px; text-align: center; }
 .thumb-label { display: flex; gap: 5px; align-items: center; font-size: 13px; font-weight: 600; }
 .thumb-label svg { width: 14px; height: 14px; }
 .thumb-verdict { color: var(--text-2); font-size: 12.5px; }

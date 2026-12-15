@@ -29,6 +29,9 @@
   // twice the file size plus some slack stops them from multiplying memory.
   const VALUE_BUDGET_FACTOR = 2;
   const VALUE_BUDGET_SLACK = 64 * 1024;
+  // Blocks that other readers parse (IPTC-NAA, Photoshop resources): kept as bytes, whatever
+  // their declared type. Writers often call them LONG.
+  const RAW_TAGS = new Set([0x83bb, 0x8649]);
 
   function getTag(ifd, tag) {
     const entry = ifd && ifd.tags.get(tag);
@@ -136,7 +139,10 @@
         }
         budget -= total;
         try {
-          const tagEntry = { type, count: n, value: readValue(type, n, valueOffset, tag) };
+          const value = RAW_TAGS.has(tag)
+            ? new Uint8Array(buffer.slice(start + valueOffset, start + valueOffset + total))
+            : readValue(type, n, valueOffset, tag);
+          const tagEntry = { type, count: n, value };
           // EXIF writes "infinity" as a fraction with this numerator.
           if (type === 5 && n === 1 && u32(valueOffset) === 0xffffffff) tagEntry.infinite = true;
           tags.set(tag, tagEntry);
@@ -191,7 +197,7 @@
   }
 
   const api = {
-    TYPE_SIZES, MAX_THUMBNAIL_BYTES, MAX_IFD_ENTRIES, MAX_ARRAY_VALUES, MAX_DIRECTORIES, VALUE_BUDGET_FACTOR, VALUE_BUDGET_SLACK, getTag, parseTiff, tiffFromBytes,
+    TYPE_SIZES, RAW_TAGS, MAX_THUMBNAIL_BYTES, MAX_IFD_ENTRIES, MAX_ARRAY_VALUES, MAX_DIRECTORIES, VALUE_BUDGET_FACTOR, VALUE_BUDGET_SLACK, getTag, parseTiff, tiffFromBytes,
   };
 
   // A worker can't load script files from file://, so it is built from this source (see worker.js).

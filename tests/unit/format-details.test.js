@@ -43,7 +43,7 @@ describe('JPEG details', () => {
     assert.equal(enc(await analyze(I.jpeg([J.sof()])))['Estimated quality'], undefined);
   });
 
-  it('reads JFIF density units and the Adobe, MPF and IPTC markers', async () => {
+  it('reads JFIF density units and the Adobe, MPF and Photoshop markers', async () => {
     const res = async (...a) => (await analyze(I.jpeg([J.jfif(...a), J.sof()]))).resolution;
     assert.equal(await res(1, 72, 96), '72 × 96 dpi');
     assert.equal(await res(2, 118, 118), '118 dots/cm');
@@ -53,7 +53,7 @@ describe('JPEG details', () => {
     const r = enc(await analyze(I.jpeg([J.adobe(9), J.mpf(), J.iptc(), J.sof()])));
     assert.equal(r['Adobe APP14 segment'], 'Transform 9');
     assert.equal(r['Multi-Picture Format'], 'Yes – file contains additional embedded images');
-    assert.equal(r['IPTC / Photoshop IRB'], 'Present (not decoded)');
+    assert.equal(r['Photoshop data (APP13)'], '1 resource');
     assert.equal((await analyze(I.jpeg([J.sof(0xc0, 1, 1, [[1, 0x11], [2, 0x11]])]))).colorModel, '2 components');
     assert.deepEqual((await analyze(I.jpeg([J.icc(new Uint8Array(10)), J.sof()]))).icc, { description: null, size: 10 });
   });
@@ -136,11 +136,11 @@ describe('TIFF file details', () => {
     const short = (tag, value) => ({ tag, type: T.SHORT, value });
     const size = [short(0x0100, 4), short(0x0101, 3)];
     const run = (...tags) => analyze(I.tiff({ ifd0: [...size, ...tags] }));
-    let r = await run(short(0x0102, 8), short(0x0103, 9999), short(0x0106, 99), short(0x0115, 3), short(0x011c, 2), short(0x0153, 3), short(0x013d, 3), short(0x0142, 16), short(0x0143, 32), short(0x83bb, 1), short(0x0152, 0));
+    let r = await run(short(0x0102, 8), short(0x0103, 9999), short(0x0106, 99), short(0x0115, 3), short(0x011c, 2), short(0x0153, 3), short(0x013d, 3), short(0x0142, 16), short(0x0143, 32), short(0x0152, 0));
     const e = enc(r);
     assert.equal(r.colorDepth, '24-bit (8 bits × 3 channels)');
-    assert.deepEqual([e.Compression, e['Photometric interpretation'], e['Planar configuration'], e['Sample format'], e.Predictor, e.Layout, e['IPTC-NAA']],
-      ['Unknown (9999)', 'Photometric 99', 'Planar', 'Floating point', 'Floating point', 'Tiled (16 × 32)', 'Present (not decoded)']);
+    assert.deepEqual([e.Compression, e['Photometric interpretation'], e['Planar configuration'], e['Sample format'], e.Predictor, e.Layout],
+      ['Unknown (9999)', 'Photometric 99', 'Planar', 'Floating point', 'Floating point', 'Tiled (16 × 32)']);
     assert.equal(r.alphaDetail, 'Extra samples (unspecified)');
     r = await run(short(0x0102, 4), short(0x0106, 3));
     assert.equal(r.colorDepth, '4-bit indexed');

@@ -76,14 +76,15 @@ function exiftoolCommand() {
 const tool = exiftoolCommand();
 
 // The tags exiftool reports for each option (by tag name, any group except the derived Composite ones).
+// IPTC tags are removed field by field, so they are listed here too.
 const TAGS = {
-  location: /GPS/,
+  location: /GPS|^(City|Province-State|Country-PrimaryLocationName|Country-PrimaryLocationCode|Sub-location)$/,
   camera: /^(Make|Model|SerialNumber|LensMake|LensModel|LensSerialNumber|LensInfo|ExposureTime|FNumber|ISO|MakerNote.*)$/,
-  dates: /^(DateTimeOriginal|CreateDate|ModifyDate|DateCreated|MetadataDate|CreationTime|OffsetTime.*|SubSecTime.*)$/,
-  owner: /^(Artist|Copyright|OwnerName|Creator|Rights|Author|XPAuthor|Credit)$/,
-  software: /^(Software|CreatorTool|HistoryAction|HistoryWhen|HistorySoftwareAgent|DocumentID|InstanceID|OriginalDocumentID)$/,
+  dates: /^(DateTimeOriginal|CreateDate|ModifyDate|DateCreated|TimeCreated|MetadataDate|CreationTime|OffsetTime.*|SubSecTime.*)$/,
+  owner: /^(Artist|Copyright|OwnerName|Creator|Rights|Author|XPAuthor|Credit|By-line|CopyrightNotice|Source|Contact)$/,
+  software: /^(Software|CreatorTool|HistoryAction|HistoryWhen|HistorySoftwareAgent|DocumentID|InstanceID|OriginalDocumentID|OriginatingProgram|ProgramVersion)$/,
   thumbnails: /^(ThumbnailImage|ThumbnailLength|ThumbnailOffset|PhotoshopThumbnail|MPImage\d*|NumberOfImages)$/,
-  text: /^(Comment|ImageDescription|UserComment|Title|Description|XPKeywords|Subject)$/,
+  text: /^(Comment|ImageDescription|UserComment|Title|Description|XPKeywords|Subject|ObjectName|Caption-Abstract|Keywords|SpecialInstructions|Headline|Urgency)$/,
   colorProfile: /^(ProfileDescription|ProfileClass|ProfileVersion)$/,
 };
 

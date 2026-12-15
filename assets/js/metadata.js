@@ -2,7 +2,7 @@
  * PixelPeek – metadata.js
  *
  * Format detection and the public entry point. The parsers live in
- * bytes.js, tiff.js, exif.js, icc.js, xmp.js and formats/*.js, which must be
+ * bytes.js, tiff.js, exif.js, icc.js, xmp.js, iptc.js, isobmff.js and formats/*.js, which must be
  * loaded first. Everything here operates on an in-memory ArrayBuffer.
  * Nothing performs any network access, and nothing is persisted anywhere.
  *
@@ -17,11 +17,14 @@
   const { ascii, fmtInt, MAX_TEXT_ENTRIES } = global.PixelPeekBytes || require('./bytes.js');
   const { interpretExif, interpretGps } = global.PixelPeekExif || require('./exif.js');
   const { parseXmp } = global.PixelPeekXmp || require('./xmp.js');
+  const { getTag } = global.PixelPeekTiff || require('./tiff.js');
+  const { parseIptc, iptcInResources } = global.PixelPeekIptc || require('./iptc.js');
   const { parse: parseJpeg } = global.PixelPeekJpeg || require('./formats/jpeg.js');
   const { parse: parsePng } = global.PixelPeekPng || require('./formats/png.js');
   const { parse: parseGif } = global.PixelPeekGif || require('./formats/gif.js');
   const { parse: parseWebp } = global.PixelPeekWebp || require('./formats/webp.js');
   const { parse: parseTiffFile } = global.PixelPeekTiffFile || require('./formats/tiff-file.js');
+  const { parse: parseHeif, heifKind } = global.PixelPeekHeif || require('./formats/heif.js');
 
   /* ================================================================== *
    * Errors
@@ -53,6 +56,8 @@
     const sig = ascii(bytes, 0, 6);
     if (sig === 'GIF87a' || sig === 'GIF89a') return 'gif';
     if (ascii(bytes, 0, 4) === 'RIFF' && ascii(bytes, 8, 4) === 'WEBP') return 'webp';
+    const heif = heifKind(bytes);
+    if (heif) return heif;
     if ((bytes[0] === 0x49 && bytes[1] === 0x49 && bytes[2] === 0x2a && bytes[3] === 0x00) ||
         (bytes[0] === 0x4d && bytes[1] === 0x4d && bytes[2] === 0x00 && bytes[3] === 0x2a)) return 'tiff';
     return null;
@@ -60,8 +65,7 @@
 
   function identifyUnsupported(bytes) {
     const ftyp = ascii(bytes, 4, 4) === 'ftyp' ? ascii(bytes, 8, 4) : '';
-    if (/^(heic|heix|hevc|hevx|heim|heis|mif1|msf1)$/.test(ftyp)) return 'HEIC/HEIF';
-    if (/^avi[fs]$/.test(ftyp)) return 'AVIF';
+    // HEIC, HEIF and AVIF are read (see heifKind); other brands are video.
     if (ftyp) return 'Video and other MP4-type';
     if (bytes[0] === 0x42 && bytes[1] === 0x4d) return 'BMP';
     if (bytes[0] === 0 && bytes[1] === 0 && (bytes[2] === 1 || bytes[2] === 2) && bytes[3] === 0) return 'ICO/CUR';
@@ -96,6 +100,8 @@
     gif: { name: 'GIF', mime: 'image/gif', parse: parseGif },
     webp: { name: 'WebP', mime: 'image/webp', parse: parseWebp },
     tiff: { name: 'TIFF', mime: 'image/tiff', parse: parseTiffFile },
+    heic: { name: 'HEIC', mime: 'image/heic', parse: parseHeif },
+    avif: { name: 'AVIF', mime: 'image/avif', parse: parseHeif },
   };
 
   /**
@@ -103,7 +109,7 @@
    * @param {ArrayBuffer} buffer
    * @param {object} [options]
    * @param {(step: string) => void} [options.onStep] told each step once, as it starts:
-   *   "structure", then any of "exif", "icc", "xmp" and "text"
+   *   "structure", then any of "exif", "icc", "xmp", "iptc" and "text"
    * @param {() => (Promise|undefined)} [options.pause] awaited every so often in long
    *   loops, so work on the page's own thread can let the page respond
    * @returns {Promise<object>} structured metadata result
@@ -115,8 +121,8 @@
       const other = identifyUnsupported(bytes);
       throw new UnsupportedFormatError(
         other
-          ? `${other} files aren't supported. PixelPeek can read JPEG, PNG, WebP, GIF and TIFF images.`
-          : "This file doesn't look like a supported image. PixelPeek can read JPEG, PNG, WebP, GIF and TIFF images.",
+          ? `${other} files aren't supported. PixelPeek can read JPEG, PNG, WebP, GIF, TIFF, HEIC and AVIF images.`
+          : "This file doesn't look like a supported image. PixelPeek can read JPEG, PNG, WebP, GIF, TIFF, HEIC and AVIF images.",
       );
     }
 
@@ -136,6 +142,7 @@
       animation: null,
       icc: null,
       xmp: null,
+      iptc: null,
       text: [],
       exif: null,
       gps: null,
@@ -187,6 +194,21 @@
       }
     }
 
+    // TIFF files (and, rarely, EXIF blocks) keep IPTC in a tag, or in Photoshop resources.
+    if (out.tiff && !out.iptcBytes) {
+      const naa = getTag(out.tiff.ifd0, 0x83bb);
+      const photoshop = getTag(out.tiff.ifd0, 0x8649);
+      if (naa instanceof Uint8Array) out.iptcBytes = naa;
+      else if (photoshop instanceof Uint8Array) out.iptcBytes = iptcInResources(photoshop);
+    }
+    if (out.iptcBytes) {
+      out.step('iptc');
+      const { fields, charset, count, damaged, skipped } = parseIptc(out.iptcBytes);
+      out.iptc = { charset, count, fields };
+      if (damaged) out.warnings.push(`The IPTC data is damaged (${damaged}); only part of it was read.`);
+      if (skipped) out.warnings.push(`Only the first ${fmtInt(count)} IPTC fields were read.`);
+    }
+
     out.resolution = (out.exif && out.exif.fields.resolution) || out.jfifResolution || out.pngResolution || null;
 
     if (out.width === 0 || out.height === 0) {
@@ -200,6 +222,7 @@
     delete out.pause;
     delete out.tiff;
     delete out.xmpString;
+    delete out.iptcBytes;
     delete out.jfifResolution;
     delete out.pngResolution;
     return out;
