@@ -19,11 +19,15 @@ Files with GPS coordinates show an **offline map**: country shapes drawn as SVG,
 
 **Several files** can be chosen, dropped or pasted at once (up to 200 files and 2 GB). They're read one at a time and listed with a thumbnail, the highest privacy level and key details. You can open any file's full results, compare two or more side by side (with an option to show only the differences), remove metadata from all of them into one ZIP (written straight to the file you choose where the browser allows; files that can't be cleaned are listed in `skipped.txt`), and export everything as JSON or a CSV summary. A single file still opens straight into its results.
 
+## Layout and settings
+
+Every results card can be folded from its title, and Expand all, Collapse all and Reset layout are in the results toolbar. The file list and compare have a Columns menu. PixelPeek remembers the theme, the last Remove metadata choice, which cards are open and which columns are shown, in `localStorage` under keys starting with `pixel-peek.`. These are settings only: no image or metadata is ever stored.
+
 ## Privacy
 
 The **What this file reveals** card lists what a file can tell about the person who made it, each marked High, Medium or Info: GPS location, serial numbers, names, dates, camera, software and edit history, comments, embedded thumbnails (and whether they show a different picture, for example before a crop), extra images, data after the end of the image and unrecognized data. It never calls a file safe: these checks look for common metadata only.
 
-**Remove metadata** saves a cleaned copy (`name-clean.ext`) of a JPEG, PNG, WebP or GIF without re-compressing it: only metadata segments and chunks are removed or rewritten, so the image data is copied exactly. The orientation and the color profile are kept unless chosen. IPTC fields are removed one by one, and the rest of the Photoshop data is kept. Files that are damaged or unclear are refused rather than risk a broken file. TIFF, HEIC and AVIF can't be cleaned yet: HEIC and AVIF files say where each part lies, so removing anything means rewriting those offsets.
+**Remove metadata…** (in the results toolbar, or **Clean all…** for several files) opens a dialog: pick a preset or customize the options, see what will be removed, and download. It saves a cleaned copy (`name-clean.ext`) of a JPEG, PNG, WebP or GIF without re-compressing it: only metadata segments and chunks are removed or rewritten, so the image data is copied exactly. The orientation and the color profile are kept unless chosen. IPTC fields are removed one by one, and the rest of the Photoshop data is kept. Files that are damaged or unclear are refused rather than risk a broken file. TIFF, HEIC and AVIF can't be cleaned yet: HEIC and AVIF files say where each part lies, so removing anything means rewriting those offsets.
 
 ## Structure
 
@@ -59,11 +63,13 @@ assets/js/                     Plain scripts, loaded in this order; each defines
   clean/iptc.js                PixelPeekCleanIptc Removes IPTC fields, rebuilds Photoshop data
   clean/jpeg.js, png.js,       PixelPeekClean…    One cleaner per format, without re-compressing
     webp.js, gif.js
-  clean/clean.js               PixelPeekClean     Remove metadata options, presets and cleanFile()
+  settings.js                  PixelPeekSettings  Remembered settings: clean choice, open cards, columns (checked when read)
+  clean/clean.js               PixelPeekClean     Remove metadata options, presets, cleanFile() and the "Will remove" preview
   view.js                      PixelPeekView      Validation, card rows, summary and JSON export models
   worker.js                    PixelPeekWorker    Reads, parses and cleans files in a background worker
   render.js                    PixelPeekRender    Cards, rows, copy buttons, toast (DOM)
   map.js                       PixelPeekMap       The offline GPS map (DOM)
+  clean-dialog.js              PixelPeekCleanDialog The Remove metadata dialog (DOM)
   batch-ui.js                  PixelPeekBatchUi   File list, compare, clean all, exports (DOM)
   app.js                       –                  Upload, drag and drop, paste, preview, events (DOM)
 tests/unit/                    Node unit tests
