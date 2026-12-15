@@ -284,19 +284,20 @@
          17. hidden.js            PixelPeekHidden    data after the end, unknown segments
          18. privacy.js           PixelPeekPrivacy   what the file reveals: High, Medium, Info
          19. geo.js               PixelPeekGeo       offline map: projection, country lookup, formats
-         20. clean/exif.js        PixelPeekCleanExif removes EXIF tags in place
-         21. clean/xmp.js         PixelPeekCleanXmp  removes XMP properties
-         22. clean/iptc.js        PixelPeekCleanIptc removes IPTC fields, rebuilds Photoshop data
-         23. clean/jpeg.js        PixelPeekCleanJpeg JPEG cleaner
-         24. clean/png.js         PixelPeekCleanPng  PNG cleaner
-         25. clean/webp.js        PixelPeekCleanWebp WebP cleaner
-         26. clean/gif.js         PixelPeekCleanGif  GIF cleaner
-         27. clean/clean.js       PixelPeekClean     options, presets, cleanFile()
-         28. view.js              PixelPeekView      validation, row, summary and export models
-         29. worker.js            PixelPeekWorker    runs parsing and pixel checks in a worker
-         30. render.js            PixelPeekRender    DOM: cards, rows, copy, toast
-         31. map.js               PixelPeekMap       DOM: offline GPS map
-         32. app.js               (none)             DOM: upload, preview, events
+         20. zip.js               PixelPeekZip       ZIP writer (stored, no compression)
+         21. clean/exif.js        PixelPeekCleanExif removes EXIF tags in place
+         22. clean/xmp.js         PixelPeekCleanXmp  removes XMP properties
+         23. clean/iptc.js        PixelPeekCleanIptc removes IPTC fields, rebuilds Photoshop data
+         24. clean/jpeg.js        PixelPeekCleanJpeg JPEG cleaner
+         25. clean/png.js         PixelPeekCleanPng  PNG cleaner
+         26. clean/webp.js        PixelPeekCleanWebp WebP cleaner
+         27. clean/gif.js         PixelPeekCleanGif  GIF cleaner
+         28. clean/clean.js       PixelPeekClean     options, presets, cleanFile()
+         29. view.js              PixelPeekView      validation, row, summary and export models
+         30. worker.js            PixelPeekWorker    runs parsing and pixel checks in a worker
+         31. render.js            PixelPeekRender    DOM: cards, rows, copy, toast
+         32. map.js               PixelPeekMap       DOM: offline GPS map
+         33. app.js               (none)             DOM: upload, preview, events
        data/world.js (PixelPeekWorld, the offline map) is not listed: map.js loads it
        only when a file has GPS coordinates.
   -->
@@ -319,6 +320,7 @@
   <script src="assets/js/hidden.js"></script>
   <script src="assets/js/privacy.js"></script>
   <script src="assets/js/geo.js"></script>
+  <script src="assets/js/zip.js"></script>
   <script src="assets/js/clean/exif.js"></script>
   <script src="assets/js/clean/xmp.js"></script>
   <script src="assets/js/clean/iptc.js"></script>

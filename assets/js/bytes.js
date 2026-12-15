@@ -192,8 +192,25 @@
   const chunkLayout = (layout) =>
     layout.map((c) => (c.count > 1 ? `${c.type} ×${c.count}` : c.type)).join(', ') + (layout.more ? ', … (more chunks)' : '');
 
+  const CRC_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+
+  /** CRC-32 (as in PNG and ZIP), continuing from `crc` when given. */
+  function crc32(bytes, crc = 0) {
+    let c = (crc ^ 0xffffffff) >>> 0;
+    for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 255] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+
   const api = {
-    utf8, latin1, MAX_TEXT_LENGTH, MAX_INFLATED_BYTES, MAX_INFLATED_TOTAL, MAX_TEXT_ENTRIES, MAX_KEY_LENGTH,
+    utf8, latin1, crc32, MAX_TEXT_LENGTH, MAX_INFLATED_BYTES, MAX_INFLATED_TOTAL, MAX_TEXT_ENTRIES, MAX_KEY_LENGTH,
     MAX_LAYOUT_ENTRIES, ascii, decodeText, utf8Length, cleanText, truncate, round, fmtNum, fmtInt, first, num,
     str, pad2, indexOfByte, isPrintable, inflateBudget, inflate, addText, noteChunk, chunkLayout,
   };
