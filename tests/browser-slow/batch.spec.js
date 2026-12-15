@@ -7,6 +7,10 @@ const I = require('../helpers/images.js');
 const { unzip } = require('../helpers/unzip.js');
 
 test('reads, cleans and exports 200 files, and leaves out the 201st', async ({ page, appUrl }) => {
+  // The download path, which keeps every cleaned file until the end: the heavier of the two.
+  await page.addInitScript(() => {
+    delete (/** @type {any} */ (window)).showSaveFilePicker;
+  });
   await page.goto(appUrl);
   const exif = I.cameraExif({ thumbnail: Uint8Array.of(0xff, 0xd8, 0xff, 0xd9) });
   const files = Array.from({ length: 201 }, (_, i) => {
