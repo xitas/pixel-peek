@@ -3,9 +3,12 @@
  *
  * A small ZIP writer. Files are stored, not compressed: images are already
  * compressed, so deflating them would cost time and save nothing. Names are
- * UTF-8 (general purpose flag bit 11). Each file is kept as a Blob once
- * added, so a browser can keep large batches out of memory.
- *   const zip = createZip(); zip.add(name, bytes, date); const blob = zip.finish();
+ * UTF-8 (general purpose flag bit 11).
+ *   const zip = createZip(); zip.add(name, bytes, date); const blob = await zip.finish();
+ * With a sink ({ write(bytes) → Promise }, such as a file the user chose),
+ * each file is written out as it is added and only the small central
+ * directory is kept; finish() then writes the end and resolves with null.
+ * Without one, each file is kept as a Blob until finish() returns the archive.
  *
  * Pure (needs only Blob). Global: PixelPeekZip (also module.exports in Node).
  */
@@ -52,8 +55,13 @@
     return { bytes, view: new DataView(bytes.buffer) };
   }
 
-  function createZip() {
+  function createZip({ sink = null } = {}) {
     const parts = [];
+    let pending = Promise.resolve();
+    const emit = (part) => {
+      if (sink) pending = pending.then(() => sink.write(part));
+      else parts.push(part);
+    };
     const central = [];
     const names = new Set();
     let offset = 0;
@@ -115,13 +123,18 @@
         entry.view.setUint32(42, offset, true);
         entry.bytes.set(nameBytes, 46);
 
-        parts.push(local.bytes, new Blob([data]));
+        emit(local.bytes);
+        emit(sink ? data : new Blob([data]));
         central.push(entry.bytes);
         offset += local.bytes.length + data.length;
         return unique;
       },
-      /** The archive, as a Blob. */
-      finish() {
+      /** Resolves when everything added so far is written to the sink. */
+      flush() {
+        return pending;
+      },
+      /** The archive as a Blob; or, with a sink, null once all of it is written. */
+      async finish() {
         const centralSize = central.reduce((n, c) => n + c.length, 0);
         if (offset + centralSize > MAX_OFFSET) throw new ZipError('the archive would be larger than 4 GB');
         const end = header(22);
@@ -130,6 +143,12 @@
         end.view.setUint16(10, central.length, true);
         end.view.setUint32(12, centralSize, true);
         end.view.setUint32(16, offset, true);
+        if (sink) {
+          for (const c of central) emit(c);
+          emit(end.bytes);
+          await pending;
+          return null;
+        }
         return new Blob([...parts, ...central, end.bytes], { type: 'application/zip' });
       },
     };
