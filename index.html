@@ -372,20 +372,21 @@
          19. geo.js               PixelPeekGeo       offline map: projection, country lookup, formats
          20. zip.js               PixelPeekZip       ZIP writer (stored, no compression)
          21. batch.js             PixelPeekBatch     several files: limits, rows, compare, CSV
-         22. clean/exif.js        PixelPeekCleanExif removes EXIF tags in place
-         23. clean/xmp.js         PixelPeekCleanXmp  removes XMP properties
-         24. clean/iptc.js        PixelPeekCleanIptc removes IPTC fields, rebuilds Photoshop data
-         25. clean/jpeg.js        PixelPeekCleanJpeg JPEG cleaner
-         26. clean/png.js         PixelPeekCleanPng  PNG cleaner
-         27. clean/webp.js        PixelPeekCleanWebp WebP cleaner
-         28. clean/gif.js         PixelPeekCleanGif  GIF cleaner
-         29. clean/clean.js       PixelPeekClean     options, presets, cleanFile()
-         30. view.js              PixelPeekView      validation, row, summary and export models
-         31. worker.js            PixelPeekWorker    runs parsing and pixel checks in a worker
-         32. render.js            PixelPeekRender    DOM: cards, rows, copy, toast
-         33. map.js               PixelPeekMap       DOM: offline GPS map
-         34. batch-ui.js          PixelPeekBatchUi   DOM: file list, compare, clean all
-         35. app.js               (none)             DOM: upload, preview, events
+         22. settings.js          PixelPeekSettings  remembered settings: clean options, cards, columns
+         23. clean/exif.js        PixelPeekCleanExif removes EXIF tags in place
+         24. clean/xmp.js         PixelPeekCleanXmp  removes XMP properties
+         25. clean/iptc.js        PixelPeekCleanIptc removes IPTC fields, rebuilds Photoshop data
+         26. clean/jpeg.js        PixelPeekCleanJpeg JPEG cleaner
+         27. clean/png.js         PixelPeekCleanPng  PNG cleaner
+         28. clean/webp.js        PixelPeekCleanWebp WebP cleaner
+         29. clean/gif.js         PixelPeekCleanGif  GIF cleaner
+         30. clean/clean.js       PixelPeekClean     options, presets, cleanFile()
+         31. view.js              PixelPeekView      validation, row, summary and export models
+         32. worker.js            PixelPeekWorker    runs parsing and pixel checks in a worker
+         33. render.js            PixelPeekRender    DOM: cards, rows, copy, toast
+         34. map.js               PixelPeekMap       DOM: offline GPS map
+         35. batch-ui.js          PixelPeekBatchUi   DOM: file list, compare, clean all
+         36. app.js               (none)             DOM: upload, preview, events
        data/world.js (PixelPeekWorld, the offline map) is not listed: map.js loads it
        only when a file has GPS coordinates.
   -->
@@ -410,6 +411,7 @@
   <script src="assets/js/geo.js"></script>
   <script src="assets/js/zip.js"></script>
   <script src="assets/js/batch.js"></script>
+  <script src="assets/js/settings.js"></script>
   <script src="assets/js/clean/exif.js"></script>
   <script src="assets/js/clean/xmp.js"></script>
   <script src="assets/js/clean/iptc.js"></script>
