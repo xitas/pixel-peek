@@ -55,7 +55,8 @@ test('folds cards by mouse and keyboard, expands and collapses all, and remember
   await page.getByRole('button', { name: 'Expand all' }).click();
   expect(await openCards(page)).toEqual(ALL);
 
-  // Reset layout: the defaults again, and nothing stored for them.
+  // Reset layout: the defaults again, and nothing stored for them; its tooltip says what it resets.
+  await expect(page.getByRole('button', { name: 'Reset layout' })).toHaveAttribute('title', 'Resets the cards and columns');
   await page.getByRole('button', { name: 'Reset layout' }).click();
   expect(await openCards(page)).toEqual(['basic', 'gps', 'privacy', 'summary']);
   expect(await page.evaluate(() => localStorage.getItem('pixel-peek.cards'))).toBeNull();
@@ -103,6 +104,7 @@ test('chooses columns for the file list and compare, on phones too, and remember
   await expect(page.locator('#batch')).toHaveAttribute('aria-busy', 'false', { timeout: 15000 });
   await expect(list.locator('td[data-col="size"]').first()).toBeHidden();
   await page.getByText('Columns', { exact: true }).click();
+  await expect(page.locator('#columns-menu').getByRole('button', { name: 'Reset layout' })).toHaveAttribute('title', 'Resets the cards and columns');
   await page.locator('#columns-menu').getByRole('button', { name: 'Reset layout' }).click();
   await expect(list.locator('td[data-col="size"]').first()).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('pixel-peek.columns'))).toBeNull();
