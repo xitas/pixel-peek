@@ -15,9 +15,9 @@ No build step, no backend, no external requests.
 
 ## Map and several files
 
-Files with GPS coordinates show an **offline map**: country shapes drawn as SVG, a marker at the location with the direction the camera faced, three zoom levels (buttons, + and − keys, double-click), the country found by checking which shape holds the point, and the coordinates to copy as decimal degrees, degrees-minutes-seconds or a `geo:` link. No map tiles are loaded. "Open in OpenStreetMap" is a plain link that sends the coordinates only when you click it.
+Files with GPS coordinates show an **offline map**: country shapes drawn as SVG, a marker at the location with the direction the camera faced, three zoom levels (buttons, + and − keys, double-click), the country found by checking which shape holds the point (or "Near" the one country within 25 km, as the coastline is approximate), and the coordinates to copy as decimal degrees, degrees-minutes-seconds or a `geo:` link. No map tiles are loaded. "Open in OpenStreetMap" is a plain link that sends the coordinates only when you click it.
 
-**Several files** can be chosen, dropped or pasted at once (up to 200 files and 2 GB). They're read one at a time and listed with a thumbnail, the highest privacy level and key details. You can open any file's full results, compare two or more side by side (with an option to show only the differences), remove metadata from all of them into one ZIP (files that can't be cleaned are listed in `skipped.txt`), and export everything as JSON or a CSV summary. A single file still opens straight into its results.
+**Several files** can be chosen, dropped or pasted at once (up to 200 files and 2 GB). They're read one at a time and listed with a thumbnail, the highest privacy level and key details. You can open any file's full results, compare two or more side by side (with an option to show only the differences), remove metadata from all of them into one ZIP (written straight to the file you choose where the browser allows; files that can't be cleaned are listed in `skipped.txt`), and export everything as JSON or a CSV summary. A single file still opens straight into its results.
 
 ## Privacy
 
