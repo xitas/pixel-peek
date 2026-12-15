@@ -5,8 +5,9 @@
  * (data/world.js, Natural Earth 1:110m):
  *   decodeWorld(world)          country shapes as rings of [lon, lat]
  *   project(lon, lat)           equirectangular: 1 unit per degree, x 0–360, y 0–180
- *   countryAt(lon, lat, list)   the country whose shape holds the point, or
- *                               null in the sea or on a border (never a guess)
+ *   countryAt(lon, lat, list)   the country whose shape holds the point; near
+ *                               the one country within 25 km of a point in the
+ *                               sea; else none (the sea, a border): never a guess
  *   viewBox(lon, lat, zoom)     the part of the map each zoom level shows
  *   formats: decimal degrees, degrees-minutes-seconds, geo: URI, OpenStreetMap link
  *
@@ -16,9 +17,13 @@
 (function pixelPeekGeo(global) {
   'use strict';
 
-  // A point this close to a shape's edge (in degrees, about 5 km) is on a border:
-  // the 1:110m shapes are too coarse to say which side it is on.
-  const BORDER = 0.05;
+  // A point this close to another country's shape is on a border: the 1:110m
+  // shapes are too coarse to say which side it is on.
+  const BORDER_KM = 5;
+  // A point in the sea this close to exactly one country is near it: coastlines
+  // at 1:110m can be kilometres off, so harbors and beaches often fall outside.
+  const NEAR_KM = 25;
+  const KM_PER_DEGREE = 111.2;
   const ZOOMS = [
     { key: 'world', label: 'World', width: 360 },
     { key: 'region', label: 'Region', width: 40 },
@@ -79,40 +84,62 @@
     return inside;
   }
 
-  /** Distance in degrees from the point to the nearest edge of the ring. */
-  function edgeDistance(lon, lat, ring) {
+  /**
+   * Distance in kilometres from the point to the nearest edge of the ring, on
+   * a flat map around the point (east-west shrinks with the latitude): close
+   * enough at the distances that matter here.
+   */
+  function edgeDistanceKm(lon, lat, ring) {
+    const kx = KM_PER_DEGREE * Math.cos((lat * Math.PI) / 180);
+    const ky = KM_PER_DEGREE;
     let best = Infinity;
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-      const [ax, ay] = ring[j];
-      const [bx, by] = ring[i];
+      const ax = (ring[j][0] - lon) * kx;
+      const ay = (ring[j][1] - lat) * ky;
+      const bx = (ring[i][0] - lon) * kx;
+      const by = (ring[i][1] - lat) * ky;
       const dx = bx - ax;
       const dy = by - ay;
-      const t = dx || dy ? Math.max(0, Math.min(1, ((lon - ax) * dx + (lat - ay) * dy) / (dx * dx + dy * dy))) : 0;
-      best = Math.min(best, Math.hypot(lon - (ax + t * dx), lat - (ay + t * dy)));
+      const t = dx || dy ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy))) : 0;
+      best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
     }
     return best;
   }
 
   /**
-   * The country whose shape holds the point.
-   * @returns {{ country: object|null, reason: 'inside'|'sea'|'border'|'invalid' }}
+   * The country for a point.
+   *   inside   one country's shape holds it, and no other country is within 5 km
+   *   near     no shape holds it, and exactly one country is within 25 km
+   *   border   it is in or by two shapes, or by another country's edge
+   *   sea      no shape holds it, and no country, or several, are within 25 km
+   * @returns {{ country: object|null, reason: 'inside'|'near'|'border'|'sea'|'invalid' }}
    */
   function countryAt(lon, lat, countries) {
     if (!Number.isFinite(lon) || !Number.isFinite(lat) || lat < -90 || lat > 90) return { country: null, reason: 'invalid' };
     lon = normalizeLon(lon);
+    // Only countries whose box comes within 25 km are measured (a degree of longitude can be short near the poles).
+    const marginLat = NEAR_KM / KM_PER_DEGREE;
+    const marginLon = Math.min(360, marginLat / Math.max(0.01, Math.cos((lat * Math.PI) / 180)));
     const holding = [];
-    let nearest = Infinity;
+    const close = []; // [country, km]
     for (const c of countries) {
-      const [w, s, e, n] = c.bbox;
-      if (lon < w - BORDER || lon > e + BORDER || lat < s - BORDER || lat > n + BORDER) continue;
+      const [w, s2, e, n] = c.bbox;
+      if (lon < w - marginLon || lon > e + marginLon || lat < s2 - marginLat || lat > n + marginLat) continue;
+      let km = Infinity;
+      let inside = false;
       for (const [outer, ...holes] of c.polygons) {
-        for (const ring of [outer, ...holes]) nearest = Math.min(nearest, edgeDistance(lon, lat, ring));
-        if (inRing(lon, lat, outer) && !holes.some((hole) => inRing(lon, lat, hole))) holding.push(c);
+        for (const ring of [outer, ...holes]) km = Math.min(km, edgeDistanceKm(lon, lat, ring));
+        if (inRing(lon, lat, outer) && !holes.some((hole) => inRing(lon, lat, hole))) inside = true;
       }
+      if (inside) holding.push(c);
+      else if (km <= NEAR_KM) close.push([c, km]);
     }
-    if (nearest < BORDER) return { country: null, reason: 'border' };
-    if (holding.length === 1) return { country: holding[0], reason: 'inside' };
-    return { country: null, reason: holding.length ? 'border' : 'sea' };
+    if (holding.length > 1) return { country: null, reason: 'border' };
+    if (holding.length === 1) {
+      return close.some(([, km]) => km < BORDER_KM) ? { country: null, reason: 'border' } : { country: holding[0], reason: 'inside' };
+    }
+    if (close.length === 1) return { country: close[0][0], reason: 'near' };
+    return { country: null, reason: 'sea' };
   }
 
   /** An SVG path for a country, in map coordinates. */
@@ -172,7 +199,7 @@
   }
 
   const api = {
-    BORDER, ZOOMS, decodeWorld, normalizeLon, project, inRing, edgeDistance, countryAt, pathData, viewBox, decimal, dms, dmsPair,
+    BORDER_KM, NEAR_KM, ZOOMS, decodeWorld, normalizeLon, project, inRing, edgeDistanceKm, countryAt, pathData, viewBox, decimal, dms, dmsPair,
     geoUri, osmUrl, directionDegrees,
   };
 

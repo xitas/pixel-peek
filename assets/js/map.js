@@ -49,7 +49,8 @@
 
   const PLACE = {
     inside: (c) => `In ${c.name}, by the offline map.`,
-    sea: () => 'Not inside a country shape: the point is in the sea, or too close to a coast for this map.',
+    near: (c) => `Near ${c.name} (coastline is approximate).`,
+    sea: () => 'Not inside a country shape: the point is in the sea, or between countries.',
     border: () => 'Not inside a country shape: the point is on or near a border.',
     invalid: () => 'Not inside a country shape: the coordinates are out of range.',
   };

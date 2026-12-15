@@ -11,7 +11,7 @@ const W = require('../../assets/data/world.js');
 const countries = G.decodeWorld(W);
 const at = (lat, lon) => {
   const r = G.countryAt(lon, lat, countries);
-  return r.country ? r.country.name : r.reason;
+  return r.reason === 'near' ? `near ${r.country.name}` : r.country ? r.country.name : r.reason;
 };
 
 describe('geo: projection and zoom', () => {
@@ -58,7 +58,7 @@ describe('geo: which country holds a point', () => {
   });
 
   it('says the sea, and a border, instead of guessing', () => {
-    assert.equal(at(30, -40), 'sea', 'mid Atlantic');
+    assert.equal(at(30, -40), 'sea', 'open sea: no country within 25 km');
     assert.equal(at(0, 0), 'sea', 'null island');
     const lesotho = countries.find((c) => c.name === 'Lesotho');
     const [lon, lat] = lesotho.polygons[0][0][0];
@@ -66,13 +66,30 @@ describe('geo: which country holds a point', () => {
     assert.equal(at(lat + 0.01, lon), 'border', 'a kilometre from it');
   });
 
+  it('says near the one country within 25 km of a point outside every shape', () => {
+    assert.equal(at(57.14, -2.08), 'near United Kingdom', "Aberdeen's harbour, just off the coarse coastline");
+    assert.equal(at(43.25, 5.3), 'near France', 'off Marseille');
+    assert.equal(at(35.95, -5.6), 'sea', 'the Strait of Gibraltar: Spain and Morocco are both that close');
+    assert.equal(at(51.0, 1.45), 'sea', 'the Strait of Dover: England and France');
+    assert.equal(at(57.14, -1.4), 'sea', 'further out from Aberdeen, over 25 km from the coastline: too far');
+    assert.ok(G.NEAR_KM === 25 && G.BORDER_KM === 5);
+  });
+
+  it('measures distances in kilometres, east-west shrinking with latitude', () => {
+    const ring = [[10, 0], [10, 1], [11, 1], [11, 0]];
+    assert.ok(Math.abs(G.edgeDistanceKm(9, 0.5, ring) - 111.2) < 0.5, 'a degree at the equator');
+    const north = [[10, 60], [10, 61], [11, 61], [11, 60]];
+    assert.ok(Math.abs(G.edgeDistanceKm(9, 60.5, north) - 111.2 * Math.cos((60.5 * Math.PI) / 180)) < 0.1, 'about half that at 60°');
+    assert.equal(G.edgeDistanceKm(10.5, 1, ring), 0, 'on an edge');
+  });
+
   it('handles both poles and the date line', () => {
     assert.equal(at(90, 0), 'sea', 'the north pole is in the sea');
-    assert.equal(at(-90, 0), 'border', "the south pole is on Antarctica's edge");
+    assert.equal(at(-90, 0), 'Antarctica', 'the south pole');
     assert.equal(at(66, -175), 'Russia', 'east of the date line');
     assert.equal(at(68, 179), 'Russia', 'west of it');
-    assert.equal(at(68, 180), 'border', 'on it: the shapes are cut there');
-    assert.equal(at(68, -180), 'border');
+    assert.equal(at(68, 180), 'near Russia', 'on it: the shapes are cut there, both sides Russian');
+    assert.equal(at(68, -180), 'Russia');
     assert.equal(at(-16.5, 179.5), 'Fiji');
     assert.equal(at(68, 539), 'Russia', 'longitudes wrap');
   });
