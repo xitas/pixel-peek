@@ -468,6 +468,7 @@
             result.gps.coordinates
               ? notice('warn', 'This image reveals where it was taken. Consider removing location data before sharing it publicly. Coordinates are shown here only – they are never sent anywhere.', handlers.removeLocation && { label: 'Remove location', onclick: handlers.removeLocation })
               : null,
+            result.gps.coordinates && handlers.gpsMap ? handlers.gpsMap(result.gps) : null,
             kvList(model.gps),
           ],
         }),

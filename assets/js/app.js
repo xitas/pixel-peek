@@ -89,6 +89,7 @@
     returnFocus: null,
     exportData: null,
     busy: false,
+    map: null,
   };
 
   /* ------------------------------------------------------------------ *
@@ -425,6 +426,13 @@
     announce(`Cleaned file downloaded as ${state.cleaned.name}. ${cleaned.removed.length} items removed.`);
   }
 
+  /** The offline map for this file's GPS data: built once per file, kept across re-renders. */
+  function gpsMap(gps) {
+    if (!window.PixelPeekMap) return null;
+    if (!state.map || state.map.gps !== gps) state.map = { gps, element: window.PixelPeekMap.createMap(gps) };
+    return state.map.element;
+  }
+
   /** The GPS notice's button: select "Remove location only" and go to the panel. */
   function goRemoveLocation() {
     Render.setRemoveOptions(Clean.optionsFor('location'));
@@ -501,7 +509,7 @@
     els.errorDismiss.addEventListener('click', clearError);
     Render.renderRemoveOptions(Clean, syncPreset);
     syncPreset();
-    Render.setHandlers({ removeLocation: goRemoveLocation });
+    Render.setHandlers({ removeLocation: goRemoveLocation, gpsMap });
     els.cleanBtn.addEventListener('click', cleanCurrent);
     els.downloadCleanBtn.addEventListener('click', () => state.cleaned && downloadBlob(state.cleaned.blob, state.cleaned.name));
     els.cancelBtn.addEventListener('click', cancel);

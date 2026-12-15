@@ -295,7 +295,10 @@
          28. view.js              PixelPeekView      validation, row, summary and export models
          29. worker.js            PixelPeekWorker    runs parsing and pixel checks in a worker
          30. render.js            PixelPeekRender    DOM: cards, rows, copy, toast
-         31. app.js               (none)             DOM: upload, preview, events
+         31. map.js               PixelPeekMap       DOM: offline GPS map
+         32. app.js               (none)             DOM: upload, preview, events
+       data/world.js (PixelPeekWorld, the offline map) is not listed: map.js loads it
+       only when a file has GPS coordinates.
   -->
   <script src="assets/js/bytes.js"></script>
   <script src="assets/js/tiff.js"></script>
@@ -327,6 +330,7 @@
   <script src="assets/js/view.js"></script>
   <script src="assets/js/worker.js"></script>
   <script src="assets/js/render.js"></script>
+  <script src="assets/js/map.js"></script>
   <script src="assets/js/app.js"></script>
 </body>
 </html>

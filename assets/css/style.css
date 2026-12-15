@@ -28,6 +28,9 @@
   --shadow: 0 1px 3px rgba(34, 34, 34, 0.07);
   --shadow-lg: 0 12px 32px -8px rgba(34, 34, 34, 0.22);
   --logo-filter: none;
+  --map-sea: #f0f0f0;
+  --map-land: #d4d4d4;
+  --map-line: #ffffff;
   color-scheme: light;
 }
 
@@ -52,6 +55,9 @@
   --shadow: 0 1px 3px rgba(18, 18, 18, 0.35);
   --shadow-lg: 0 12px 32px -8px rgba(18, 18, 18, 0.7);
   --logo-filter: invert(1);
+  --map-sea: #232323;
+  --map-land: #4d4d4d;
+  --map-line: #2c2c2c;
   color-scheme: dark;
 }
 
@@ -930,3 +936,22 @@ main.container { flex: 1; padding-top: 40px; padding-bottom: 56px; }
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ---------- Offline GPS map ---------- */
+.btn-sm { padding: 6px 10px; font-size: 13px; min-height: 32px; }
+.gps-map { display: grid; gap: 10px; padding: 14px 18px 4px; }
+.map-toolbar, .map-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.map-zoom[aria-pressed="true"] { background: var(--solid); border-color: var(--solid); color: var(--on-solid); }
+.map-frame { border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; background: var(--map-sea); }
+.map-svg { display: block; width: 100%; height: auto; aspect-ratio: 2 / 1; }
+.map-svg:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.map-sea { fill: var(--map-sea); }
+.map-land path { fill: var(--map-land); stroke: var(--map-line); stroke-width: 0.6; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.map-marker-ring { fill: var(--surface); stroke: var(--text); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.map-marker-dot { fill: var(--text); }
+.map-arrow line { stroke: var(--text); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.map-arrow path { fill: var(--text); }
+.map-place { font-size: 14px; color: var(--text-2); }
+.map-osm { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 14px; }
+.map-osm-link { color: var(--text); font-weight: 600; }
+.map-osm-note { color: var(--text-2); font-size: 13px; }
