@@ -283,18 +283,19 @@
          16. pixels.js            PixelPeekPixels    opaque, gray and average color checks
          17. hidden.js            PixelPeekHidden    data after the end, unknown segments
          18. privacy.js           PixelPeekPrivacy   what the file reveals: High, Medium, Info
-         19. clean/exif.js        PixelPeekCleanExif removes EXIF tags in place
-         20. clean/xmp.js         PixelPeekCleanXmp  removes XMP properties
-         21. clean/iptc.js        PixelPeekCleanIptc removes IPTC fields, rebuilds Photoshop data
-         22. clean/jpeg.js        PixelPeekCleanJpeg JPEG cleaner
-         23. clean/png.js         PixelPeekCleanPng  PNG cleaner
-         24. clean/webp.js        PixelPeekCleanWebp WebP cleaner
-         25. clean/gif.js         PixelPeekCleanGif  GIF cleaner
-         26. clean/clean.js       PixelPeekClean     options, presets, cleanFile()
-         27. view.js              PixelPeekView      validation, row, summary and export models
-         28. worker.js            PixelPeekWorker    runs parsing and pixel checks in a worker
-         29. render.js            PixelPeekRender    DOM: cards, rows, copy, toast
-         30. app.js               (none)             DOM: upload, preview, events
+         19. geo.js               PixelPeekGeo       offline map: projection, country lookup, formats
+         20. clean/exif.js        PixelPeekCleanExif removes EXIF tags in place
+         21. clean/xmp.js         PixelPeekCleanXmp  removes XMP properties
+         22. clean/iptc.js        PixelPeekCleanIptc removes IPTC fields, rebuilds Photoshop data
+         23. clean/jpeg.js        PixelPeekCleanJpeg JPEG cleaner
+         24. clean/png.js         PixelPeekCleanPng  PNG cleaner
+         25. clean/webp.js        PixelPeekCleanWebp WebP cleaner
+         26. clean/gif.js         PixelPeekCleanGif  GIF cleaner
+         27. clean/clean.js       PixelPeekClean     options, presets, cleanFile()
+         28. view.js              PixelPeekView      validation, row, summary and export models
+         29. worker.js            PixelPeekWorker    runs parsing and pixel checks in a worker
+         30. render.js            PixelPeekRender    DOM: cards, rows, copy, toast
+         31. app.js               (none)             DOM: upload, preview, events
   -->
   <script src="assets/js/bytes.js"></script>
   <script src="assets/js/tiff.js"></script>
@@ -314,6 +315,7 @@
   <script src="assets/js/pixels.js"></script>
   <script src="assets/js/hidden.js"></script>
   <script src="assets/js/privacy.js"></script>
+  <script src="assets/js/geo.js"></script>
   <script src="assets/js/clean/exif.js"></script>
   <script src="assets/js/clean/xmp.js"></script>
   <script src="assets/js/clean/iptc.js"></script>
