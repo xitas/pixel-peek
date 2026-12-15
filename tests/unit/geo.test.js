@@ -111,15 +111,19 @@ describe('geo: the bundled world map', () => {
   it('matches its checksum and credits Natural Earth', () => {
     const data = JSON.stringify(W.countries);
     assert.equal(crypto.createHash('sha256').update(data).digest('hex'), W.checksum);
-    assert.match(W.source, /^Natural Earth 1:110m/);
+    assert.match(W.source, /^Natural Earth 1:110m .*1:50m.*1:10m/);
     const file = fs.readFileSync(path.join(__dirname, '..', '..', 'assets', 'data', 'world.js'), 'utf8');
     assert.match(file, /public domain/);
-    assert.ok(file.length < 100 * 1024, `compact: ${file.length} bytes`);
+    assert.ok(file.length < 150 * 1024, `compact: ${file.length} bytes`);
   });
 
-  it('holds 177 countries with names, codes and valid rings', () => {
-    assert.equal(countries.length, 177);
-    assert.equal(new Set(countries.map((c) => c.name)).size, 177, 'names are unique');
+  it('holds the 177 countries of 1:110m and the 65 that 1:50m adds', () => {
+    assert.equal(countries.length, 242);
+    assert.equal(new Set(countries.map((c) => c.name)).size, 242, 'names are unique');
+    const detailed = countries.filter((c) => c.detailed).map((c) => c.name);
+    assert.equal(detailed.length, 65);
+    for (const name of ['Singapore', 'Bahrain', 'Malta', 'Monaco', 'Andorra', 'Liechtenstein', 'San Marino', 'Vatican', 'Maldives', 'Tonga', 'Hong Kong']) assert.ok(detailed.includes(name), name);
+    assert.ok(!detailed.includes('Malaysia') && !detailed.includes('Italy'));
     assert.ok(countries.filter((c) => /^[A-Z]{2}$/.test(c.code)).length >= 170);
     for (const c of countries) {
       assert.ok(c.polygons.length > 0, c.name);
@@ -132,6 +136,16 @@ describe('geo: the bundled world map', () => {
       const [w, s, e, n] = c.bbox;
       assert.ok(w <= e && s <= n, c.name);
     }
+  });
+
+  it('rounds tiny countries more finely, so they keep their shape', () => {
+    const { countriesOf, DETAILED_SCALE, TINY_SCALE } = require('../../tools/build-world.js');
+    const square = (size) => ({ type: 'Feature', properties: { NAME: 'X', ISO_A2: 'XX', ADM0_A3: 'XXX' }, geometry: { type: 'Polygon', coordinates: [[[0, 0], [size, 0], [size, size], [0, size], [0, 0]]] } });
+    assert.equal(countriesOf({ features: [square(0.004)] }, DETAILED_SCALE, true)[0].k, TINY_SCALE);
+    assert.equal(countriesOf({ features: [square(0.2)] }, DETAILED_SCALE, true)[0].k, DETAILED_SCALE);
+    assert.equal(countriesOf({ features: [square(0.2)] }, 100, false)[0].k, undefined, '1:110m countries use the map scale');
+    const vatican = countries.find((c) => c.name === 'Vatican');
+    assert.ok(vatican.polygons[0][0].length >= 5, 'the Vatican still has its outline');
   });
 
   it('rebuilds the same rings from GeoJSON with the build tool', () => {

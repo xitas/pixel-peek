@@ -24,7 +24,7 @@ test('draws the map offline, zooms by keyboard and mouse, and never contacts a s
   const map = page.locator('#card-gps .gps-map');
   await expect(map).toHaveAttribute('data-state', 'ready');
   await expect(map.locator('.map-place')).toHaveText('In France, by the offline map.');
-  await expect(map.locator('.map-land path')).toHaveCount(177);
+  await expect(map.locator('.map-land path')).toHaveCount(242);
   await expect(map.locator('.map-arrow')).toHaveAttribute('transform', 'rotate(180.5)');
 
   // Keyboard: + and − on the focused map, 0 for the whole world.

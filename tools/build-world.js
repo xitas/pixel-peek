@@ -1,29 +1,41 @@
 'use strict';
 /*
  * Builds assets/data/world.js, the offline world map, from Natural Earth's
- * 1:110m Admin 0 countries (public domain, https://www.naturalearthdata.com/):
+ * Admin 0 countries (public domain, https://www.naturalearthdata.com/):
  *
- *   node tools/build-world.js path/to/ne_110m_admin_0_countries.geojson
+ *   node tools/build-world.js ne_110m_admin_0_countries.geojson \
+ *     ne_50m_admin_0_countries.geojson ne_10m_admin_0_countries.geojson
  *
- * Coordinates are rounded to 0.01° (about 1 km; the 1:110m shapes are far
- * coarser), repeated points are dropped, and each ring is written as
- * differences from the previous point. The result is a plain script with one
- * global, so it loads from file:// too, and only when a file has GPS.
+ * Every country of the 1:110m set, plus the countries the 1:50m set has and
+ * the 1:110m set lacks (small ones such as Singapore, Monaco or Vatican City,
+ * and island nations). Those are drawn from the 1:10m set, as the 1:50m
+ * shapes of the smallest are offset from the real places by up to a
+ * kilometre, and marked as detailed: the page checks them first, since the
+ * coarse 1:110m shapes around them often cover them.
+ * Coordinates are rounded to 0.01° (about 1 km) for the 1:110m shapes, to
+ * 0.001° (about 100 m) for the detailed ones, and to 0.0001° for those under
+ * 0.05° across (Vatican City, Monaco), which would otherwise lose their shape.
+ * Repeated points are dropped, and each ring is written as differences from
+ * the previous point. The result is a plain script with one global, so it
+ * loads from file:// too, and only when a file has GPS.
  */
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
 const SCALE = 100; // 0.01°
+const DETAILED_SCALE = 1000; // 0.001°
+const TINY_SCALE = 10000; // 0.0001°
+const TINY = 0.05; // degrees across
 
-function ringData(ring) {
+function ringData(ring, scale = SCALE) {
   const out = [];
   let px = 0;
   let py = 0;
   let first = null;
   for (const [lon, lat] of ring) {
-    const x = Math.round(lon * SCALE);
-    const y = Math.round(lat * SCALE);
+    const x = Math.round(lon * scale);
+    const y = Math.round(lat * scale);
     if (out.length && x === px && y === py) continue;
     if (!first) first = [x, y];
     out.push(x - px, y - py);
@@ -35,33 +47,57 @@ function ringData(ring) {
   return out;
 }
 
-function build(source) {
-  const geo = JSON.parse(fs.readFileSync(source, 'utf8'));
-  const countries = geo.features
-    .map((f) => {
-      const p = f.properties;
-      const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
-      const code = p.ISO_A2 !== '-99' ? p.ISO_A2 : p.ISO_A2_EH !== '-99' ? p.ISO_A2_EH : '';
-      // A ring needs 3 points; a polygon whose outer ring rounds away to fewer is dropped whole.
-      const polygons = polys.map((rings) => rings.map(ringData)).filter((rings) => rings[0].length >= 6).map((rings) => rings.filter((r) => r.length >= 6));
-      return { n: p.NAME, c: code, p: polygons };
-    })
+/** The countries of a GeoJSON file, rounded to `scale` (detailed ones under TINY across: to TINY_SCALE). */
+function countriesOf(geo, baseScale, detailed) {
+  return geo.features.map((f) => {
+    const p = f.properties;
+    const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+    const points = polys.flat(2);
+    const span = Math.max(Math.max(...points.map((q) => q[0])) - Math.min(...points.map((q) => q[0])), Math.max(...points.map((q) => q[1])) - Math.min(...points.map((q) => q[1])));
+    const scale = detailed && span < TINY ? TINY_SCALE : baseScale;
+    const code = p.ISO_A2 !== '-99' ? p.ISO_A2 : p.ISO_A2_EH !== '-99' ? p.ISO_A2_EH : '';
+    // A ring needs 3 points; a polygon whose outer ring rounds away to fewer is dropped whole.
+    const polygons = polys.map((rings) => rings.map((r) => ringData(r, scale))).filter((rings) => rings[0].length >= 6).map((rings) => rings.filter((r) => r.length >= 6));
+    return { n: p.NAME, c: code, ...(detailed ? { d: 1, k: scale } : {}), p: polygons, a3: p.ADM0_A3 };
+  });
+}
+
+const codes = (source) => JSON.parse(fs.readFileSync(source, 'utf8')).features.map((f) => f.properties.ADM0_A3);
+
+/** The countries the 1:50m set has and the 1:110m set lacks, by ADM0_A3 code. */
+function missingCodes(source110, source50) {
+  const have = new Set(codes(source110));
+  return codes(source50).filter((a3) => !have.has(a3));
+}
+
+/** The 1:110m countries, then the missing ones with their 1:10m shapes (detailed), sorted by name. */
+function build(source110, source50, source10) {
+  const coarse = countriesOf(JSON.parse(fs.readFileSync(source110, 'utf8')), SCALE, false);
+  const missing = new Set(missingCodes(source110, source50));
+  const detailed = countriesOf(JSON.parse(fs.readFileSync(source10, 'utf8')), DETAILED_SCALE, true).filter((c) => missing.has(c.a3));
+  const lost = [...missing].filter((a3) => !detailed.some((c) => c.a3 === a3));
+  if (lost.length) throw new Error(`not in the 1:10m set: ${lost.join(', ')}`);
+  const countries = [...coarse, ...detailed]
+    .filter((c) => c.p.length)
+    .map(({ a3, ...c }) => c)
     .sort((a, b) => a.n.localeCompare(b.n, 'en'));
   const data = JSON.stringify(countries);
   const checksum = crypto.createHash('sha256').update(data).digest('hex');
   return `/*!
  * PixelPeek – data/world.js (generated by tools/build-world.js; do not edit)
  *
- * Country shapes from Natural Earth, 1:110m Admin 0 countries, public domain
- * (https://www.naturalearthdata.com/). Coordinates in hundredths of a degree,
- * each ring as differences from the previous point, closed implicitly.
+ * Country shapes from Natural Earth, Admin 0 countries, public domain
+ * (https://www.naturalearthdata.com/): the 1:110m set, and the countries the
+ * 1:50m set adds, with their 1:10m shapes, marked d: 1. Coordinates in
+ * 1/scale (or 1/k) of a degree, each ring as differences from the previous
+ * point, closed implicitly.
  * Loaded only when a file has GPS. Global: PixelPeekWorld.
  */
 (function pixelPeekWorld(global) {
   'use strict';
 
   const api = {
-    source: 'Natural Earth 1:110m Admin 0 countries (public domain)',
+    source: 'Natural Earth 1:110m Admin 0 countries, and the countries 1:50m adds, from 1:10m (public domain)',
     scale: ${SCALE},
     checksum: '${checksum}',
     countries: ${data},
@@ -74,15 +110,15 @@ function build(source) {
 }
 
 if (require.main === module) {
-  const source = process.argv[2];
-  if (!source) {
-    console.error('Usage: node tools/build-world.js ne_110m_admin_0_countries.geojson');
+  const [source110, source50, source10] = process.argv.slice(2);
+  if (!source110 || !source50 || !source10) {
+    console.error('Usage: node tools/build-world.js ne_110m_… ne_50m_… ne_10m_admin_0_countries.geojson');
     process.exit(1);
   }
   const out = path.join(__dirname, '..', 'assets', 'data', 'world.js');
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, build(source));
+  fs.writeFileSync(out, build(source110, source50, source10));
   console.log(`${out}: ${fs.statSync(out).size} bytes`);
 }
 
-module.exports = { build, ringData, SCALE };
+module.exports = { build, ringData, countriesOf, missingCodes, SCALE, DETAILED_SCALE, TINY_SCALE, TINY };

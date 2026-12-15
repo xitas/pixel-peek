@@ -32,10 +32,14 @@
 
   const decoded = new WeakMap();
 
-  /** The countries of a world map: [{ name, code, rings: [[[lon, lat], …]], polygons: [[outer, ...holes]], bbox }]. */
+  /**
+   * The countries of a world map: [{ name, code, detailed, polygons: [[outer, ...holes]], bbox }],
+   * rings as [[lon, lat], …]. Detailed countries are the small ones, with 1:10m shapes.
+   */
   function decodeWorld(world) {
     if (decoded.has(world)) return decoded.get(world);
     const countries = world.countries.map((c) => {
+      const scale = c.k || world.scale;
       const polygons = c.p.map((rings) =>
         rings.map((deltas) => {
           const ring = [];
@@ -44,7 +48,7 @@
           for (let i = 0; i + 1 < deltas.length; i += 2) {
             x += deltas[i];
             y += deltas[i + 1];
-            ring.push([x / world.scale, y / world.scale]);
+            ring.push([x / scale, y / scale]);
           }
           return ring;
         }),
@@ -58,7 +62,7 @@
           bbox[3] = Math.max(bbox[3], lat);
         }
       }
-      return { name: c.n, code: c.c, polygons, bbox };
+      return { name: c.n, code: c.c, detailed: !!c.d, polygons, bbox };
     });
     decoded.set(world, countries);
     return countries;
