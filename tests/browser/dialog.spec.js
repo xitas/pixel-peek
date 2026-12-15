@@ -142,3 +142,17 @@ test('TIFF says it cannot be cleaned, and a clean file can be', async ({ page })
   await expect(page.locator('#clean-preview')).toHaveText('None of the selected details are in this file.');
   await expect(page.locator('#clean-btn')).toBeEnabled();
 });
+
+test('fills a phone screen with its buttons in view, and does not animate with reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 640 });
+  await open(page);
+  await page.click('#open-clean-btn');
+  await page.locator('#clean-customize > summary').click();
+  const box = await dialog(page).boundingBox();
+  expect([box.x, box.y, box.width, box.height]).toEqual([0, 0, 390, 640]);
+  // Customize makes the content taller than the screen; the buttons stay visible.
+  await expect(page.getByRole('button', { name: 'Download clean copy' })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeInViewport({ ratio: 1 });
+  expect(await dialog(page).evaluate((d) => getComputedStyle(d).animationName)).toBe('none');
+});
