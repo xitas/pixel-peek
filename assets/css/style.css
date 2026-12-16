@@ -1118,7 +1118,13 @@ main.container { flex: 1; padding-top: 40px; padding-bottom: 56px; }
 }
 
 /* ---------- Installing and updates ---------- */
-.install-btn { gap: 6px; }
+/* The button appears after the page has loaded: it must not make the header taller, or the page would jump. */
+.install-btn { gap: 6px; min-height: 0; padding-block: 4px; }
+@media (max-width: 560px) {
+  /* On phones: an icon beside the privacy badge, on the row that is already there. */
+  .install-btn { order: 2; width: 30px; height: 30px; padding: 0; justify-content: center; }
+  .install-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
 .install-note { flex-basis: 100%; order: 10; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-2); font-size: 13.5px; }
 .dropzone-batch { margin-top: 8px; font-size: 14px; font-weight: 600; color: var(--text); }
 .update-bar {

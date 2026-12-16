@@ -21,11 +21,11 @@
 'use strict';
 
 // <files> written by tools/build-sw.js; do not edit by hand
-var VERSION = "4e4f7e848b00";
+var VERSION = "c8f7568ea80c";
 var FILES = {
-  "index.html": "65faa2bf7adf5539",
+  "index.html": "85dd119ba6d4aa72",
   "manifest.webmanifest": "cd3a6d4f8b4b0a47",
-  "assets/css/style.css": "9acac99ac65fb691",
+  "assets/css/style.css": "ea15b02f82181077",
   "assets/js/app.js": "b87b38bbdcd0dbfd",
   "assets/js/batch-ui.js": "64245677ae9b20ec",
   "assets/js/batch.js": "5b42a27fe9ef4615",

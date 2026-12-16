@@ -214,6 +214,23 @@ test.describe('over the local server', () => {
     expect(external).toEqual([]);
   });
 
+  test('Install app appearing after load never makes the header taller, so the page doesn\'t jump', async ({ page, appUrl }) => {
+    for (const width of [360, 390, 768, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(appUrl);
+      const header = () => page.locator('.site-header').evaluate((el) => el.offsetHeight);
+      const before = await header();
+      await page.evaluate(() => {
+        const e = /** @type {any} */ (new Event('beforeinstallprompt', { cancelable: true }));
+        e.prompt = () => {};
+        e.userChoice = Promise.resolve({});
+        window.dispatchEvent(e);
+      });
+      await expect(page.getByRole('button', { name: 'Install app' })).toBeVisible();
+      expect(await header(), `${width} px`).toBe(before);
+    }
+  });
+
   test('on iPhone and iPad, Install app says how; installed, there is none', async ({ browser, appUrl }) => {
     const iphone = await browser.newContext({
       serviceWorkers: 'block',
