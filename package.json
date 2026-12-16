@@ -11,6 +11,7 @@
     "golden:record": "playwright test -c tools/golden.config.js --update-snapshots",
     "golden:compare": "playwright test -c tools/golden.config.js",
     "icons": "node tools/make-icons.js",
+    "og-image": "node tools/make-og-image.js",
     "build-sw": "node tools/build-sw.js"
   },
   "devDependencies": {
