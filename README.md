@@ -1,27 +1,113 @@
-# PixelPeek – Image Metadata Viewer
+<p align="center">
+  <img src="assets/icons/icon-192.png" width="96" height="96" alt="">
+</p>
 
-Inspect image metadata (basic properties, encoding, EXIF, camera, GPS, ICC, XMP, IPTC, embedded text) of JPEG, PNG, WebP, GIF, TIFF, HEIC and AVIF images entirely in the browser. Images are never uploaded or stored; only your theme choice is remembered.
+<h1 align="center">PixelPeek</h1>
 
-## Run
+<p align="center">See what your photos reveal – GPS location, camera, dates, names, hidden thumbnails – and remove it, entirely in your browser.</p>
 
-Open `index.html` directly in a modern browser, or serve the folder with any static server:
+<p align="center">
+  <a href="https://xitas.github.io/pixel-peek/"><strong>Try it live</strong></a>
+</p>
 
-```
-npx serve .        # or
-python -m http.server
-```
+<p align="center">
+  <a href="https://github.com/xitas/pixel-peek/actions/workflows/test.yml"><img src="https://github.com/xitas/pixel-peek/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-555" alt="License: PolyForm Noncommercial 1.0.0"></a>
+</p>
 
-No build step, no backend, no external requests.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="media/hero-dark.png">
+  <img src="media/hero-light.png" alt="PixelPeek showing what a sample photo reveals: its GPS location, a camera serial number and the owner's name marked High, then the capture date, camera and editing software marked Medium.">
+</picture>
 
-## Map and several files
+<p align="center">
+  <img src="media/demo.gif" width="800" alt="Dropping a sample photo onto PixelPeek, its privacy report, the offline map, the Remove metadata dialog, the download, and the cleaned file's report: no personal details found.">
+</p>
 
-Files with GPS coordinates show an **offline map**: country shapes drawn as SVG, a marker at the location with the direction the camera faced, three zoom levels (buttons, + and − keys, double-click), the country found by checking which shape holds the point, small countries first (or "Near" the one country within 25 km, as the coastline is approximate), and the coordinates to copy as decimal degrees, degrees-minutes-seconds or a `geo:` link. No map tiles are loaded. "Open in OpenStreetMap" is a plain link that sends the coordinates only when you click it.
+The pictures use a made-up sample photo with made-up metadata: a fake camera, a fake owner and a GPS point in the open Atlantic.
 
-**Several files** can be chosen, dropped or pasted at once (up to 200 files and 2 GB). They're read one at a time and listed with a thumbnail, the highest privacy level and key details. You can open any file's full results, compare two or more side by side (with an option to show only the differences), remove metadata from all of them into one ZIP (written straight to the file you choose where the browser allows; files that can't be cleaned are listed in `skipped.txt`), and export everything as JSON or a CSV summary. A single file still opens straight into its results.
+## Features
 
-## Layout and settings
+**What it reads**
+- Basic properties, encoding and color details, EXIF (with every raw tag), GPS, XMP, IPTC, ICC color profiles and embedded text.
+- JPEG, PNG (and APNG), WebP, GIF, TIFF, HEIC, HEIF and AVIF; see [Supported formats](#supported-formats).
 
-Every results card can be folded from its title, and Expand all, Collapse all and Reset layout are in the results toolbar. The file list and compare have a Columns menu. PixelPeek remembers the theme, the last Remove metadata choice, which cards are open and which columns are shown, in `localStorage` under keys starting with `pixel-peek.`. These are settings only: no image or metadata is ever stored.
+**The privacy report**
+- "What this file reveals": each finding marked High, Medium or Info, by an icon and a word, with a one-line explanation.
+- High: GPS location, place names, serial numbers, owner and author names, a thumbnail showing a different picture. Medium: dates, camera, software and edit history, comments, extra images, data after the end. Info: color profile, dimensions, encoding.
+- It never calls a file safe: the checks look for common metadata only.
+
+**Hidden data**
+- Embedded thumbnails (EXIF, Photoshop, XMP, HEIF), shown and compared with the image, so a thumbnail made before a crop is caught.
+- Extra images (multi-picture JPEGs, depth maps, gain maps), data after the end of the image (named by its first bytes, never opened) and unrecognized segments.
+
+**Remove metadata**
+- A dialog with presets (location only, personal details, everything) or your own choice, and a live preview of what will be removed.
+- The image is never re-compressed: metadata is removed or rewritten and the image data copied byte for byte, checked against a real decoder in the tests.
+- IPTC fields are removed one by one; the orientation and color profile are kept unless chosen. Damaged or unclear files are refused instead of risking a broken file.
+
+**The map**
+- An offline map of GPS locations, drawn from bundled data (no tiles, no requests), with three zoom levels and the direction the camera faced.
+- The country, found offline ("Near …" just off a coast, "Not inside a country shape" when it can't say); coordinates to copy; an OpenStreetMap link that sends them only when you click it.
+
+**Several files**
+- Up to 200 files or 2 GB, by picker, drop or paste, listed with a thumbnail, the highest privacy level and key details.
+- Compare files side by side, with differences marked; clean them all into one ZIP; export JSON or a CSV summary.
+
+**Offline and install**
+- Works offline after the first visit, and can be installed; the installed app opens images from your file manager (desktop Chrome and Edge).
+
+**Themes and layout**
+- System, Light and Dark themes, all monochrome: the only color comes from your image.
+- Foldable cards, Expand all and Collapse all, and a Columns menu; your layout is remembered.
+
+## Supported formats
+
+| Format | What's read | Can be cleaned |
+| ------ | ----------- | -------------- |
+| JPEG | Frame (size, subsampling), estimated quality, JFIF, EXIF, XMP and extended XMP, ICC, multi-picture images, Photoshop data (IPTC, thumbnail), comments | Yes |
+| PNG, APNG | Header, palette, transparency, color chunks, iCCP, tIME, animation, eXIf, text chunks (with XMP and raw EXIF, XMP and IPTC profiles) | Yes |
+| WebP | VP8, VP8L and VP8X headers, alpha, animation, ICC, EXIF, XMP | Yes |
+| GIF | Screen and frames, delays, loop count, comments, XMP | Yes |
+| TIFF | Tags, EXIF and GPS directories, ICC, XMP, IPTC, page count | Not yet |
+| HEIC, HEIF | Brands, items and their data, size, color, rotation and mirroring, bit depth, grids, thumbnails, depth maps and other auxiliary images, Exif and XMP items | Not yet |
+| AVIF | As HEIF | Not yet |
+
+## Privacy
+
+- **Everything runs in your browser.** Files are read in memory, in a background worker built from the page's own scripts. Nothing is uploaded.
+- **The page can't send anything.** Its Content-Security-Policy (`connect-src 'none'`, with no forms, frames or objects) blocks every network request from the page.
+- **Only settings are stored**, under keys starting with `pixel-peek.`: the theme, the last Remove metadata choice, which cards are open and which columns are shown. Never an image or its metadata.
+- **The service worker only keeps the app's own files** (listed with their hashes in `sw.js`). It never sees your images.
+
+## Limitations
+
+- **Maker notes** (camera makers' own data) are detected but not decoded.
+- **Cleaning TIFF, HEIC and AVIF** isn't supported yet: in these formats the data's positions are recorded throughout the file, so removing anything means rewriting them. PixelPeek says so instead of trying.
+- **The map is coarse.** Country shapes are Natural Earth's 1:110m, with 1:10m shapes only for small countries, so coastlines and borders can be kilometres off; points near them get "Near …" or "Not inside a country shape" instead of a guess.
+- **HEIC previews** need Safari; other browsers still read the metadata.
+- **Hidden data checks** look for common places; data hidden in other ways (for example inside the pixels) isn't found.
+
+## Keyboard shortcuts
+
+| Keys | Where | What it does |
+| ---- | ----- | ------------ |
+| <kbd>Ctrl</kbd> + <kbd>V</kbd> (<kbd>⌘</kbd> + <kbd>V</kbd>) | Anywhere | Paste one or more images |
+| <kbd>Enter</kbd> or <kbd>Space</kbd> | A card's title | Fold or unfold the card |
+| <kbd>+</kbd> / <kbd>-</kbd> | The focused map | Zoom in / out |
+| <kbd>0</kbd> or <kbd>Home</kbd> | The focused map | Back to the whole world |
+| <kbd>Esc</kbd> | While reading or cleaning | Cancel |
+| <kbd>Esc</kbd> | Remove metadata dialog, Columns menu | Close |
+| <kbd>Tab</kbd> / <kbd>Shift</kbd> + <kbd>Tab</kbd> | Remove metadata dialog | Move between its controls (focus stays inside) |
+| <kbd>←</kbd> <kbd>→</kbd> / <kbd>↑</kbd> <kbd>↓</kbd> | Theme switch, presets | Choose |
+
+## Browser support
+
+Current versions of Chrome, Edge, Firefox and Safari. The tests run in Chromium and Firefox, from `file://` and over http.
+
+- Opening images with the installed app, and saving a batch ZIP straight to a file, need desktop Chrome or Edge; elsewhere the ZIP is downloaded.
+- Previews of HEIC images need Safari; AVIF previews work in current browsers.
+- Opened from disk (`file://`) everything works except offline use and installing.
 
 ## Install and offline use
 
@@ -33,20 +119,46 @@ At https://xitas.github.io/pixel-peek/ PixelPeek keeps its own files with a serv
 - **Remove the app:** in Chrome or Edge, open the installed app's menu (⋮) and choose Uninstall, or go to `chrome://apps` or `edge://apps`. On iPhone and iPad, press and hold the icon and choose Remove App. On Android, press and hold the icon and choose Uninstall.
 - **Clear its cache and settings:** in the browser's site settings for xitas.github.io, use Clear data or Delete data (in Chrome: the padlock icon in the address bar, then Site settings, then Delete data). This removes the kept app files and the remembered theme, cards, columns and Remove metadata choice. Note that all apps on xitas.github.io share that site's storage.
 
-After changing any of the app's files, run `npm run build-sw` and commit `sw.js`: a unit test fails while its file list is out of date. `npm run icons` makes the icons again from `tools/make-icons.js`.
+## Development
 
-## Privacy
+No build step and no runtime dependencies: open `index.html` directly, or serve the folder (`node tools/serve.js` serves it at http://127.0.0.1:4173/pixel-peek/, as on GitHub Pages). Development dependencies are for tests and tools only.
 
-The **What this file reveals** card lists what a file can tell about the person who made it, each marked High, Medium or Info: GPS location, serial numbers, names, dates, camera, software and edit history, comments, embedded thumbnails (and whether they show a different picture, for example before a crop), extra images, data after the end of the image and unrecognized data. It never calls a file safe: these checks look for common metadata only.
+```
+npm install
+npx playwright install chromium firefox
+```
 
-**Remove metadata…** (in the results toolbar, or **Clean all…** for several files) opens a dialog: pick a preset or customize the options, see what will be removed, and download. It saves a cleaned copy (`name-clean.ext`) of a JPEG, PNG, WebP or GIF without re-compressing it: only metadata segments and chunks are removed or rewritten, so the image data is copied exactly. The orientation and the color profile are kept unless chosen. IPTC fields are removed one by one, and the rest of the Photoshop data is kept. Files that are damaged or unclear are refused rather than risk a broken file. TIFF, HEIC and AVIF can't be cleaned yet: HEIC and AVIF files say where each part lies, so removing anything means rewriting those offsets.
+| Script | What it does |
+| ------ | ------------ |
+| `npm test` | Unit tests (Node) |
+| `npm run test:slow` | Fuzzing, large files (also in browsers), the exiftool comparison (when exiftool is installed) |
+| `npm run test:browser` | Browser tests: Chromium and Firefox, from `file://` and a local server |
+| `npm run test:browser:chromium` | The browser tests in Chromium only |
+| `npm run golden:record` / `golden:compare` | Record, then compare, the JSON output, messages and screenshots before and after a change (kept in `scratch/golden/`) |
+| `npm run build-sw` | Write the service worker's file list and hashes into `sw.js` |
+| `npm run icons` | Make the app icons and favicons |
+| `npm run og-image` | Make the link preview picture (`og-image.png`) |
+| `npm run readme-media` | Make the README's pictures (`media/`) |
 
-## Structure
+Test images are generated at test time; no image files are committed for the tests.
+
+**Time limits:** `npm test` under 15 seconds, the full browser suite under 3 minutes on Windows, `npm run test:slow` under 5 minutes, and each CI job under 5 minutes.
+
+**After changing any of the app's files, run `npm run build-sw` and commit `sw.js`.** A unit test fails while its file list is out of date, so a change can't be published without a new cache version.
+
+The map data is made by `node tools/build-world.js` from Natural Earth's GeoJSON files (see the script for the three it takes).
+
+## Credits
+
+- The world map is made with [Natural Earth](https://www.naturalearthdata.com/) data, which is in the public domain: the 1:110m Admin 0 countries, plus the 65 countries the 1:50m set adds (small states such as Singapore, Monaco and Vatican City, and island nations), drawn from the 1:10m set for accuracy. `tools/build-world.js` turns them into `assets/data/world.js` (144.1 KB, 54.9 KB gzipped).
+- The sample photo in the pictures is drawn by `tools/sample-image.js`; its metadata is made up.
+
+## Project structure
 
 ```
 index.html                     Markup, Content-Security-Policy, theme script and the script load order
 assets/css/style.css           Styles (responsive, light and dark theme)
-assets/img/logo.svg            Logo / favicon
+assets/img/logo.svg            Logo in the header
 assets/data/world.js           Offline world map (Natural Earth), loaded only for files with GPS
 assets/js/                     Plain scripts, loaded in this order; each defines one global
   bytes.js                     PixelPeekBytes     Byte, text and number helpers, size-capped inflate
@@ -94,47 +206,21 @@ tests/helpers/                 Test image builders and the shared test corpus
 sw.js                          Service worker: keeps the app's own files for offline use (file list written by tools/build-sw.js)
 manifest.webmanifest           App manifest: names, icons, file handlers and the shortcut
 assets/icons/                  App icons and favicons, made by tools/make-icons.js
-tools/                         Local test server, the golden before/after check, build-world.js (map data), build-sw.js and make-icons.js
+og-image.png, robots.txt,      Link preview picture and search files (not kept by the service worker)
+  sitemap.xml
+media/                         The README's pictures (not kept by the service worker)
+tools/                         Local test server, the golden before/after check, build-world.js (map data), build-sw.js,
+                               make-icons.js, make-og-image.js, make-readme-media.js and sample-image.js (the made-up sample photo)
 ```
 
 Everything up to `worker.js` is pure (no DOM) and also runs in Node.
 
 Files are read and parsed in a Web Worker, so the page never freezes. A page opened from disk can't load a worker script, so the worker is built from the source of the scripts already loaded, through a Blob URL; this needs no change to the Content-Security-Policy. Where no worker can start, the page does the same work itself in small slices.
 
-## Tests
+## Contributing
 
-Test images are generated at test time; no image files are committed.
-
-```
-npm install
-npx playwright install chromium firefox
-
-npm test                 # unit tests (Node)
-npm run test:slow        # fuzzing, large files (also in browsers), exiftool comparison (if installed)
-npm run test:browser     # Chromium and Firefox, from file:// and a local server
-```
-
-## What is read
-
-| Format | Source of data |
-| ------ | -------------- |
-| JPEG | SOF header (size, precision, components, subsampling), DQT (estimated quality), JFIF, APP1 EXIF + XMP, APP2 ICC and MPF, APP13 Photoshop data (IPTC, thumbnail), COM comments |
-| PNG  | IHDR, PLTE, tRNS, pHYs, gAMA, sRGB, iCCP, tIME, acTL (APNG), eXIf, tEXt / zTXt / iTXt (incl. XMP and raw EXIF, XMP and IPTC profiles) |
-| GIF  | Logical screen, color tables, frames, delays, loop count, comments, XMP |
-| WebP | VP8 / VP8L / VP8X headers, ALPH, ANIM/ANMF, ICCP, EXIF, XMP |
-| TIFF | IFD0 tags, EXIF and GPS sub-IFDs, ICC, XMP, IPTC (tags 33723 and 34377), page count |
-| HEIC, HEIF, AVIF | ftyp brands, primary item, items and their data (every iloc construction method), ispe, colr (nclx, ICC), irot, imir, pixi, hvcC / av1C, grids, thumbnails, depth maps and other auxiliary images, Exif and XMP items |
-
-IPTC text is UTF-8 when its character set field says so, and Latin-1 otherwise. Maker notes aren't decoded; when they're present, PixelPeek says so instead of guessing. Most browsers can't show HEIC images (Safari can); their metadata is read all the same. A page-level Content-Security-Policy (`connect-src 'none'`) prevents any network transmission.
-
-## Credits
-
-The world map is made with [Natural Earth](https://www.naturalearthdata.com/) data, which is in the public domain: the 1:110m Admin 0 countries, plus the 65 countries the 1:50m set adds (small states such as Singapore, Monaco and Vatican City, and island nations), drawn from the 1:10m set for accuracy. `tools/build-world.js` turns them into `assets/data/world.js` (144.1 KB, 54.9 KB gzipped).
+Bug reports and ideas are welcome as issues. Pull requests aren't accepted at the moment.
 
 ## License
 
 PixelPeek is free for personal and other non-commercial use under the [PolyForm Noncommercial License 1.0.0](LICENSE). Commercial use needs my permission: open a GitHub issue to ask.
-
-## Contributing
-
-Bug reports and ideas are welcome as issues. Pull requests aren't accepted at the moment.
