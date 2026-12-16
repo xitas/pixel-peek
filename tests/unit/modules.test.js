@@ -11,7 +11,7 @@ const I = require('../helpers/images.js');
 const ROOT = path.join(__dirname, '..', '..');
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
-const DOM_FILES = ['assets/js/render.js', 'assets/js/map.js', 'assets/js/clean-dialog.js', 'assets/js/batch-ui.js', 'assets/js/app.js'];
+const DOM_FILES = ['assets/js/render.js', 'assets/js/map.js', 'assets/js/clean-dialog.js', 'assets/js/batch-ui.js', 'assets/js/pwa-view.js', 'assets/js/app.js'];
 const pure = scripts.filter((s) => !DOM_FILES.includes(s));
 // Git may check files out with Windows line endings.
 const source = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n');

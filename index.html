@@ -62,6 +62,12 @@
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
         100% Private – Processed Locally
       </span>
+      <!-- Shown where the browser offers installing, or on iPhone and iPad (pwa-view.js). -->
+      <button type="button" class="btn btn-sm install-btn" id="install-btn" hidden>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 20h14"/></svg>
+        Install app
+      </button>
+      <p class="install-note" id="install-note" role="status" hidden></p>
       <fieldset class="theme-switch" id="theme-switch">
         <legend class="visually-hidden">Theme</legend>
         <label><input type="radio" name="theme" value="system" checked><span>System</span></label>
@@ -83,6 +89,7 @@
         </div>
         <p class="dropzone-title">Drop your image here or <button type="button" id="browse-btn" class="link-btn">browse files</button></p>
         <p class="dropzone-hint">You can also paste an image with <kbd>Ctrl</kbd> + <kbd>V</kbd></p>
+        <p class="dropzone-batch" id="dropzone-batch" role="status" hidden>Choose or drop several images at once: they're listed together, up to 200 files.</p>
         <ul class="format-list" id="dropzone-formats" aria-label="Supported formats">
           <li>JPG</li><li>JPEG</li><li>PNG</li><li>WebP</li><li>GIF</li><li>TIFF</li><li>HEIC</li><li>AVIF</li>
         </ul>
@@ -355,6 +362,15 @@
     </section>
   </div>
 
+  <!-- A new version is ready (pwa-view.js). It never reloads by itself. -->
+  <div id="update-bar" class="update-bar" role="status" hidden>
+    <span id="update-text"></span>
+    <span class="update-actions">
+      <button type="button" class="btn btn-primary btn-sm" id="update-reload">Reload</button>
+      <button type="button" class="btn btn-sm" id="update-later">Not now</button>
+    </span>
+  </div>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <div id="live-region" class="visually-hidden" aria-live="polite"></div>
 
@@ -383,21 +399,23 @@
          20. zip.js               PixelPeekZip       ZIP writer (stored, no compression)
          21. batch.js             PixelPeekBatch     several files: limits, rows, compare, CSV
          22. settings.js          PixelPeekSettings  remembered settings: clean options, cards, columns
-         23. clean/exif.js        PixelPeekCleanExif removes EXIF tags in place
-         24. clean/xmp.js         PixelPeekCleanXmp  removes XMP properties
-         25. clean/iptc.js        PixelPeekCleanIptc removes IPTC fields, rebuilds Photoshop data
-         26. clean/jpeg.js        PixelPeekCleanJpeg JPEG cleaner
-         27. clean/png.js         PixelPeekCleanPng  PNG cleaner
-         28. clean/webp.js        PixelPeekCleanWebp WebP cleaner
-         29. clean/gif.js         PixelPeekCleanGif  GIF cleaner
-         30. clean/clean.js       PixelPeekClean     options, presets, cleanFile()
-         31. view.js              PixelPeekView      validation, row, summary and export models
-         32. worker.js            PixelPeekWorker    runs parsing and pixel checks in a worker
-         33. render.js            PixelPeekRender    DOM: cards, rows, copy, toast
-         34. map.js               PixelPeekMap       DOM: offline GPS map
-         35. clean-dialog.js      PixelPeekCleanDialog DOM: the Remove metadata dialog
-         36. batch-ui.js          PixelPeekBatchUi   DOM: file list, compare, clean all
-         37. app.js               (none)             DOM: upload, preview, events
+         23. pwa.js               PixelPeekPwa       installed and offline app: decisions
+         24. clean/exif.js        PixelPeekCleanExif removes EXIF tags in place
+         25. clean/xmp.js         PixelPeekCleanXmp  removes XMP properties
+         26. clean/iptc.js        PixelPeekCleanIptc removes IPTC fields, rebuilds Photoshop data
+         27. clean/jpeg.js        PixelPeekCleanJpeg JPEG cleaner
+         28. clean/png.js         PixelPeekCleanPng  PNG cleaner
+         29. clean/webp.js        PixelPeekCleanWebp WebP cleaner
+         30. clean/gif.js         PixelPeekCleanGif  GIF cleaner
+         31. clean/clean.js       PixelPeekClean     options, presets, cleanFile()
+         32. view.js              PixelPeekView      validation, row, summary and export models
+         33. worker.js            PixelPeekWorker    runs parsing and pixel checks in a worker
+         34. render.js            PixelPeekRender    DOM: cards, rows, copy, toast
+         35. map.js               PixelPeekMap       DOM: offline GPS map
+         36. clean-dialog.js      PixelPeekCleanDialog DOM: the Remove metadata dialog
+         37. batch-ui.js          PixelPeekBatchUi   DOM: file list, compare, clean all
+         38. pwa-view.js          PixelPeekPwaView   DOM: service worker, updates, Install app, opened files
+         39. app.js               (none)             DOM: upload, preview, events
        data/world.js (PixelPeekWorld, the offline map) is not listed: map.js loads it
        only when a file has GPS coordinates.
   -->
@@ -423,6 +441,7 @@
   <script src="assets/js/zip.js"></script>
   <script src="assets/js/batch.js"></script>
   <script src="assets/js/settings.js"></script>
+  <script src="assets/js/pwa.js"></script>
   <script src="assets/js/clean/exif.js"></script>
   <script src="assets/js/clean/xmp.js"></script>
   <script src="assets/js/clean/iptc.js"></script>
@@ -437,6 +456,7 @@
   <script src="assets/js/map.js"></script>
   <script src="assets/js/clean-dialog.js"></script>
   <script src="assets/js/batch-ui.js"></script>
+  <script src="assets/js/pwa-view.js"></script>
   <script src="assets/js/app.js"></script>
 </body>
 </html>
