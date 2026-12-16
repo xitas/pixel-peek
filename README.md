@@ -23,6 +23,18 @@ Files with GPS coordinates show an **offline map**: country shapes drawn as SVG,
 
 Every results card can be folded from its title, and Expand all, Collapse all and Reset layout are in the results toolbar. The file list and compare have a Columns menu. PixelPeek remembers the theme, the last Remove metadata choice, which cards are open and which columns are shown, in `localStorage` under keys starting with `pixel-peek.`. These are settings only: no image or metadata is ever stored.
 
+## Install and offline use
+
+At https://xitas.github.io/pixel-peek/ PixelPeek keeps its own files with a service worker after the first visit, so it works offline: one file or several, every format, the map, Remove metadata, the ZIP and the exports. The service worker only ever keeps the app's files (listed with a hash of each in `sw.js`, in a cache named `pixel-peek.app-…`). It never sees your images or their metadata: those are read by the page itself and never stored. Opened from disk (`file://`) there is no service worker, and everything still works, just not offline.
+
+- **Install:** use **Install app** in the header where your browser offers it (Chrome, Edge), or the browser's own install option. On iPhone and iPad, tap Share, then Add to Home Screen.
+- **Open images with it:** on desktop Chrome and Edge the installed app can open JPEG, PNG, WebP, GIF, TIFF, HEIC, HEIF and AVIF files from your file manager; several at once go to the file list. Its shortcut **Inspect several files** opens it ready for several images. There is no share target, as that would mean the service worker receiving your images.
+- **Updates:** when a new version is ready, a bar says "A new version is available." with Reload and Not now. Nothing reloads by itself. Reloading clears the files you have open (they are never kept); your settings stay.
+- **Remove the app:** in Chrome or Edge, open the installed app's menu (⋮) and choose Uninstall, or go to `chrome://apps` or `edge://apps`. On iPhone and iPad, press and hold the icon and choose Remove App. On Android, press and hold the icon and choose Uninstall.
+- **Clear its cache and settings:** in the browser's site settings for xitas.github.io, use Clear data or Delete data (in Chrome: the padlock icon in the address bar, then Site settings, then Delete data). This removes the kept app files and the remembered theme, cards, columns and Remove metadata choice. Note that all apps on xitas.github.io share that site's storage.
+
+After changing any of the app's files, run `npm run build-sw` and commit `sw.js`: a unit test fails while its file list is out of date. `npm run icons` makes the icons again from `tools/make-icons.js`.
+
 ## Privacy
 
 The **What this file reveals** card lists what a file can tell about the person who made it, each marked High, Medium or Info: GPS location, serial numbers, names, dates, camera, software and edit history, comments, embedded thumbnails (and whether they show a different picture, for example before a crop), extra images, data after the end of the image and unrecognized data. It never calls a file safe: these checks look for common metadata only.
@@ -68,16 +80,21 @@ assets/js/                     Plain scripts, loaded in this order; each defines
   view.js                      PixelPeekView      Validation, card rows, summary and JSON export models
   worker.js                    PixelPeekWorker    Reads, parses and cleans files in a background worker
   render.js                    PixelPeekRender    Cards, rows, copy buttons, toast (DOM)
+  pwa.js                       PixelPeekPwa       Installed and offline app: decisions
   map.js                       PixelPeekMap       The offline GPS map (DOM)
   clean-dialog.js              PixelPeekCleanDialog The Remove metadata dialog (DOM)
   batch-ui.js                  PixelPeekBatchUi   File list, compare, clean all, exports (DOM)
+  pwa-view.js                  PixelPeekPwaView   Service worker, updates, Install app, opened files (DOM)
   app.js                       –                  Upload, drag and drop, paste, preview, events (DOM)
 tests/unit/                    Node unit tests
 tests/slow/                    Fuzzing, large files, exiftool comparison
 tests/browser/                 Playwright tests (Chromium and Firefox, file:// and server)
 tests/browser-slow/            Browser tests with large files (part of npm run test:slow)
 tests/helpers/                 Test image builders and the shared test corpus
-tools/                         Local test server, the golden before/after check, and build-world.js (the map data)
+sw.js                          Service worker: keeps the app's own files for offline use (file list written by tools/build-sw.js)
+manifest.webmanifest           App manifest: names, icons, file handlers and the shortcut
+assets/icons/                  App icons and favicons, made by tools/make-icons.js
+tools/                         Local test server, the golden before/after check, build-world.js (map data), build-sw.js and make-icons.js
 ```
 
 Everything up to `worker.js` is pure (no DOM) and also runs in Node.
