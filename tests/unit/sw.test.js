@@ -23,7 +23,7 @@ describe('service worker: the file list', () => {
     assert.equal(build.currentBlock(ROOT), build.filesBlock(ROOT), 'sw.js is out of date: run `npm run build-sw` and commit sw.js');
   });
 
-  it('keeps everything the page loads: the page, styles, every script, the map data, the logo and the icons', () => {
+  it('keeps everything the page loads: the page, styles, every script, the map data, the logo, the icons and the manifest', () => {
     const files = new Set(Object.keys(listed()));
     const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     const refs = [...html.matchAll(/<(?:script|link|img)\b[^>]*\b(?:src|href)="([^"#:]+)"/g)].map((m) => m[1]).filter((r) => r !== 'index.html');
@@ -32,10 +32,12 @@ describe('service worker: the file list', () => {
     const walk = (dir) => fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
     for (const f of walk('assets/js')) assert.ok(files.has(f), f);
     for (const f of walk('assets/icons')) assert.ok(files.has(f), f);
-    for (const f of ['index.html', 'assets/css/style.css', 'assets/data/world.js', 'assets/img/logo.svg']) assert.ok(files.has(f), f);
+    for (const f of ['index.html', 'manifest.webmanifest', 'assets/css/style.css', 'assets/data/world.js', 'assets/img/logo.svg']) assert.ok(files.has(f), f);
     // The map's data, loaded only when a file has GPS, by its own path.
     const map = fs.readFileSync(path.join(ROOT, 'assets/js/map.js'), 'utf8');
     assert.ok(files.has(/WORLD_SRC = '([^']+)'/.exec(map)[1]));
+    const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.webmanifest'), 'utf8'));
+    for (const icon of manifest.icons) assert.ok(files.has(icon.src), icon.src);
   });
 
   it('lists nothing else: no tests, tools, README, screenshots or development files', () => {

@@ -1,0 +1,42 @@
+{
+  "id": "./",
+  "name": "PixelPeek – Image Metadata Viewer",
+  "short_name": "PixelPeek",
+  "description": "See what your images reveal – EXIF, GPS, camera, IPTC and more – and remove it, entirely on your device.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "assets/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Inspect several files",
+      "short_name": "Several files",
+      "description": "Open PixelPeek ready to list and compare several images",
+      "url": "./?action=batch",
+      "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
+  "file_handlers": [
+    {
+      "action": "./",
+      "accept": {
+        "image/jpeg": [".jpg", ".jpeg", ".jpe", ".jfif"],
+        "image/png": [".png", ".apng"],
+        "image/webp": [".webp"],
+        "image/gif": [".gif"],
+        "image/tiff": [".tif", ".tiff"],
+        "image/heic": [".heic"],
+        "image/heif": [".heif", ".hif"],
+        "image/avif": [".avif"]
+      }
+    }
+  ],
+  "launch_handler": { "client_mode": "focus-existing" }
+}

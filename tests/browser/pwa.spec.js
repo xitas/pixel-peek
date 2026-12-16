@@ -1,12 +1,14 @@
 // @ts-check
 'use strict';
 /*
- * The offline app, over the local server: after one visit everything works
- * offline (one file and several, every format, the worker, the map, Remove
- * metadata and the ZIP, the exports), and the cache holds only the app's own
- * files. A new version is offered and never loads by itself. From file://
- * there is no service worker and no console errors. The page never makes an
- * outside request, and the Content-Security-Policy is unchanged.
+ * The installed and offline app, over the local server: after one visit
+ * everything works offline (one file and several, every format, the worker,
+ * the map, Remove metadata and the ZIP, the exports), and the cache holds
+ * only the app's own files. A new version is offered and never loads by
+ * itself. Chrome reports the app as installable; Install app, files opened
+ * with the installed app (launchQueue) and the shortcut. From file:// there
+ * is no service worker, no manifest and no console errors. The page never
+ * makes an outside request, and the Content-Security-Policy is unchanged.
  */
 const fs = require('node:fs');
 const os = require('node:os');
@@ -177,6 +179,101 @@ test.describe('over the local server', () => {
       await site.close();
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test('Chrome reports the app as installable; Install app appears when offered and goes once installed', async ({ page, context, browserName, appUrl }) => {
+    test.slow();
+    test.skip(browserName !== 'chromium', 'Chrome\'s installability check');
+    const { errors, external } = watch(page, new URL(appUrl).origin);
+    await page.goto(appUrl);
+    await controlled(page);
+    const cdp = await context.newCDPSession(page);
+    const manifest = await cdp.send('Page.getAppManifest');
+    expect(manifest.url).toMatch(/\/pixel-peek\/manifest\.webmanifest$/);
+    expect(manifest.errors).toEqual([]);
+    await expect.poll(async () => (await cdp.send('Page.getInstallabilityErrors')).installabilityErrors, { timeout: 15000 }).toEqual([]);
+
+    const button = page.getByRole('button', { name: 'Install app' });
+    await expect(button).toBeHidden(); // until the browser offers it
+    const prevented = await page.evaluate(() => {
+      const e = /** @type {any} */ (new Event('beforeinstallprompt', { cancelable: true }));
+      e.prompt = () => { /** @type {any} */ (window).__prompted = true; };
+      e.userChoice = Promise.resolve({ outcome: 'accepted' });
+      window.dispatchEvent(e);
+      return e.defaultPrevented;
+    });
+    expect(prevented).toBe(true); // the page's own button instead of the browser's banner
+    await expect(button).toBeVisible();
+    await button.focus();
+    await page.keyboard.press('Enter');
+    expect(await page.evaluate(() => /** @type {any} */ (window).__prompted)).toBe(true);
+    await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
+    await expect(button).toBeHidden();
+    await expect(page.locator('#install-note')).toHaveText('PixelPeek is installed.');
+    expect(errors).toEqual([]);
+    expect(external).toEqual([]);
+  });
+
+  test('on iPhone and iPad, Install app says how; installed, there is none', async ({ browser, appUrl }) => {
+    const iphone = await browser.newContext({
+      serviceWorkers: 'block',
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+      viewport: { width: 390, height: 844 },
+    });
+    const page = await iphone.newPage();
+    await page.goto(appUrl);
+    await page.getByRole('button', { name: 'Install app' }).click();
+    await expect(page.locator('#install-note')).toHaveText('Tap Share, then Add to Home Screen.');
+    await iphone.close();
+
+    const installed = await browser.newContext({ serviceWorkers: 'block' });
+    const app = await installed.newPage();
+    await app.addInitScript(() => {
+      const real = window.matchMedia.bind(window);
+      window.matchMedia = (q) => (/display-mode:\s*standalone/.test(q) ? /** @type {any} */ ({ matches: true, media: q, addEventListener() {}, removeEventListener() {} }) : real(q));
+    });
+    await app.goto(appUrl);
+    await app.evaluate(() => {
+      const e = /** @type {any} */ (new Event('beforeinstallprompt', { cancelable: true }));
+      e.prompt = () => {};
+      e.userChoice = Promise.resolve({ outcome: 'dismissed' });
+      window.dispatchEvent(e);
+    });
+    await expect(app.getByRole('button', { name: 'Install app' })).toBeHidden();
+    await installed.close();
+  });
+
+  test('files opened with the installed app (launchQueue): one opens, several go to the list, others get the upload\'s message', async ({ page, appUrl }) => {
+    // Stand in for the browser's launchQueue: the test hands launches to the page's consumer, as Chrome would.
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'launchQueue', { configurable: true, value: { setConsumer(fn) { /** @type {any} */ (window).__launch = fn; } } });
+    });
+    const launch = (files) => page.evaluate((list) => /** @type {any} */ (window).__launch({
+      files: list.map(([name, type, b64]) => {
+        const file = new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], name, { type });
+        return { kind: 'file', name, getFile: async () => file };
+      }),
+    }), files.map(([n, t, b]) => [n, t, Buffer.from(b).toString('base64')]));
+    await page.goto(appUrl);
+    await page.waitForFunction(() => typeof (/** @type {any} */ (window).__launch) === 'function');
+
+    await launch([['beach.jpg', 'image/jpeg', data.jpeg]]);
+    await expect(page.locator('#results-title')).toHaveText('beach.jpg');
+    await launch([['beach.jpg', 'image/jpeg', data.jpeg], ['photo.avif', 'image/avif', data.avif], ['camera.heic', 'image/heic', data.heic]]);
+    await expect(page.locator('#batch-title')).toHaveText('3 files');
+    await expect(page.locator('#batch')).toHaveAttribute('aria-busy', 'false', { timeout: 15000 });
+    await expect(page.locator('#batch-rows td[data-col="format"]')).toHaveText(['JPEG', 'AVIF', 'HEIC']);
+    // Not an image: the same message as an upload.
+    await launch([['notes.txt', 'text/plain', Buffer.from('hello')]]);
+    await expect(page.locator('#upload-error-text')).toHaveText('"notes.txt" (text/plain) isn\'t a supported format. Please choose a JPEG, PNG, WebP, GIF, TIFF, HEIC or AVIF image.');
+  });
+
+  test('the "Inspect several files" shortcut opens the page ready for several files', async ({ page, appUrl }) => {
+    await page.goto(`${appUrl}?action=batch`);
+    await expect(page.locator('#dropzone-batch')).toBeVisible();
+    await expect(page.locator('#browse-btn')).toBeFocused();
+    expect(new URL(page.url()).search).toBe('', 'the shortcut is dropped from the address');
+    await expect(page.locator('#file-input')).toHaveAttribute('multiple', '');
   });
 });
 

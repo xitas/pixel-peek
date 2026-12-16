@@ -49,7 +49,7 @@ describe('index.html', () => {
     }
   });
 
-  it('loads plain scripts (no modules, no external sources), and one inline for the theme', () => {
+  it('loads plain scripts (no modules, no external sources), and one inline for the theme and the manifest', () => {
     const all = [...html.matchAll(/<script\b([^>]*)>/g)].map((m) => m[1]);
     const scripts = all.filter((attrs) => attrs !== '');
     assert.ok(scripts.length >= 2);
