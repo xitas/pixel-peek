@@ -21,7 +21,7 @@
 'use strict';
 
 // <files> written by tools/build-sw.js; do not edit by hand
-var VERSION = "3de63cd699c8";
+var VERSION = "f5efe1e680e5";
 var FILES = {
   "index.html": "d6443ef7435912c8",
   "manifest.webmanifest": "cd3a6d4f8b4b0a47",
@@ -53,7 +53,7 @@ var FILES = {
   "assets/js/isobmff.js": "a91f714eaf906be5",
   "assets/js/map.js": "2103a19c636bb3f2",
   "assets/js/metadata.js": "2f1861f412d691c6",
-  "assets/js/pixels.js": "1bc6d1a2064d62c9",
+  "assets/js/pixels.js": "594dd15f427544a0",
   "assets/js/privacy.js": "974487dd287ed4ec",
   "assets/js/pwa-view.js": "4fb291307766759d",
   "assets/js/pwa.js": "1002ebad768ec8a5",

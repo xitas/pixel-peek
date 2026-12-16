@@ -28,6 +28,18 @@ describe('thumbnail comparison', () => {
     assert.equal(r.same, true, `score ${r.score}`);
   });
 
+  it('a picture whose every row is one color (a gradient sky and sea) has no bars, so its thumbnail matches', async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200"><defs>'
+      + '<linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b3f73"/><stop offset="1" stop-color="#f6c26b"/></linearGradient>'
+      + '<linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f5d7c"/><stop offset="1" stop-color="#10283b"/></linearGradient></defs>'
+      + '<rect width="300" height="130" fill="url(#a)"/><rect y="125" width="300" height="75" fill="url(#b)"/><circle cx="200" cy="120" r="22" fill="#ffd98a"/></svg>';
+    const scene = () => R.sharp(Buffer.from(svg)).resize(W, H);
+    const big = await signatureOf(scene(), 128);
+    assert.ok(Math.abs(big.ratio - 1.5) < 0.02, `nothing trimmed: ${big.ratio}`);
+    const r = X.compareSignatures(big, await signatureOf(scene(), 160));
+    assert.equal(r.same, true, `score ${r.score}`);
+  });
+
   it('a thumbnail made before a crop does not match', async () => {
     const cropped = main().extract({ left: 0, top: 0, width: 150, height: 200 });
     const r = X.compareSignatures(await signatureOf(R.sharp(await cropped.png().toBuffer()), 128), await signatureOf(main()));
