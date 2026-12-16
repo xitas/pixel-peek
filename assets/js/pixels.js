@@ -69,26 +69,38 @@
    * into 160 × 120: { left, top, right, bottom } of the picture inside them.
    */
   function pictureArea(data, width, height) {
-    const flat = (from, to, step, count) => {
+    const TOLERANCE = 12;
+    /** The mean brightness of a line of pixels, or null if it isn't flat. */
+    const flat = (from, step, count) => {
       let min = 255;
       let max = 0;
+      let sum = 0;
       for (let k = 0; k < count; k++) {
         const v = luminance(data, (from + k * step) * 4);
         min = Math.min(min, v);
         max = Math.max(max, v);
+        sum += v;
       }
-      return max - min < 12;
+      return max - min < TOLERANCE ? sum / count : null;
     };
-    const row = (y) => flat(y * width, 0, 1, width);
-    const col = (x) => flat(x, 0, width, height);
-    let top = 0;
-    let bottom = height;
-    let left = 0;
-    let right = width;
-    while (top < bottom - 1 && row(top) && row(bottom - 1) && top < height / 4) { top++; bottom--; }
-    while (left < right - 1 && col(left) && col(right - 1) && left < width / 4) { left++; right--; }
-    // Only matching bars on both sides count: a picture with a flat sky stays as it is.
-    return { left, top, right, bottom };
+    const row = (y) => flat(y * width, 1, width);
+    const col = (x) => flat(x, width, height);
+    const near = (a, b) => a !== null && b !== null && Math.abs(a - b) < TOLERANCE;
+    /**
+     * Bars are one color all through, and the same color on both sides. A
+     * picture whose every row is flat, such as a sky or a sea in a gradient,
+     * has no bars: each row differs a little from the last.
+     */
+    const bars = (line, size) => {
+      const [first, last] = [line(0), line(size - 1)];
+      if (!near(first, last)) return 0;
+      let n = 0;
+      while (n < size / 4 && near(line(n), first) && near(line(size - 1 - n), last)) n++;
+      return n;
+    };
+    const v = bars(row, height);
+    const h = bars(col, width);
+    return { left: h, top: v, right: width - h, bottom: height - v };
   }
 
   /**
