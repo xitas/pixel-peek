@@ -12,6 +12,7 @@
     "golden:compare": "playwright test -c tools/golden.config.js",
     "icons": "node tools/make-icons.js",
     "og-image": "node tools/make-og-image.js",
+    "readme-media": "node tools/make-readme-media.js",
     "build-sw": "node tools/build-sw.js"
   },
   "devDependencies": {
