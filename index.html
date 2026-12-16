@@ -40,6 +40,16 @@
       apply();
       return { get: function () { return choice; }, set: set };
     })();
+
+    // The app manifest (installing, the shortcut, opening files) only over http
+    // and https: opened from disk (file://), the browser can't read it and
+    // would log an error.
+    if (/^https?:$/.test(location.protocol)) {
+      var manifest = document.createElement('link');
+      manifest.rel = 'manifest';
+      manifest.href = 'manifest.webmanifest';
+      document.head.appendChild(manifest);
+    }
   </script>
   <!-- app-icon: written by tools/make-icons.js -->
   <link rel="icon" href="assets/icons/favicon.ico" sizes="16x16 32x32 48x48">
