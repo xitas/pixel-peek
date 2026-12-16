@@ -21,9 +21,9 @@
 'use strict';
 
 // <files> written by tools/build-sw.js; do not edit by hand
-var VERSION = "c67cd3e6e74f";
+var VERSION = "3de63cd699c8";
 var FILES = {
-  "index.html": "1f2c18c46c15f108",
+  "index.html": "d6443ef7435912c8",
   "manifest.webmanifest": "cd3a6d4f8b4b0a47",
   "assets/css/style.css": "9acac99ac65fb691",
   "assets/js/app.js": "b87b38bbdcd0dbfd",
