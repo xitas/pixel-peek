@@ -40,8 +40,8 @@ describe('index.html', () => {
     assert.match(html, /<meta name="referrer" content="no-referrer">/);
   });
 
-  it('references only relative, existing, case-correct local files', () => {
-    const refs = [...html.matchAll(/\s(?:src|href)="([^"#]+)"/g)].map((m) => m[1]);
+  it('references only relative, existing, case-correct local files (the canonical address aside)', () => {
+    const refs = [...html.replace(/<link rel="canonical" href="https:\/\/xitas\.github\.io\/pixel-peek\/">/, '').matchAll(/\s(?:src|href)="([^"#]+)"/g)].map((m) => m[1]);
     assert.ok(refs.length >= 4);
     for (const ref of refs) {
       assert.doesNotMatch(ref, /^(?:[a-z]+:|\/)/i, `${ref} must be relative`);
@@ -50,7 +50,8 @@ describe('index.html', () => {
   });
 
   it('loads plain scripts (no modules, no external sources), and one inline for the theme and the manifest', () => {
-    const all = [...html.matchAll(/<script\b([^>]*)>/g)].map((m) => m[1]);
+    // The JSON-LD block is data for search engines, never run (tested below).
+    const all = [...html.matchAll(/<script\b([^>]*)>/g)].map((m) => m[1]).filter((attrs) => attrs !== ' type="application/ld+json"');
     const scripts = all.filter((attrs) => attrs !== '');
     assert.ok(scripts.length >= 2);
     assert.equal(all.length - scripts.length, 1, 'one inline script');
@@ -60,5 +61,40 @@ describe('index.html', () => {
       assert.match(attrs, /\ssrc="[^"]+\.js"/);
       assert.doesNotMatch(attrs, /type=|async|defer|module/);
     }
+  });
+
+  it('has link previews (Open Graph, Twitter), a canonical link and WebApplication structured data', () => {
+    const meta = (attr, name) => (new RegExp(`<meta ${attr}="${name}" content="([^"]*)">`).exec(html) || [])[1];
+    const SITE = 'https://xitas.github.io/pixel-peek/';
+    assert.match(html, /<link rel="canonical" href="https:\/\/xitas\.github\.io\/pixel-peek\/">/);
+    assert.equal(meta('property', 'og:url'), SITE);
+    assert.equal(meta('property', 'og:type'), 'website');
+    assert.equal(meta('property', 'og:title'), 'PixelPeek – Image Metadata Viewer');
+    assert.equal(meta('property', 'og:description'), meta('name', 'description'));
+    assert.equal(meta('property', 'og:image'), `${SITE}og-image.png`);
+    assert.deepEqual([meta('property', 'og:image:width'), meta('property', 'og:image:height')], ['1200', '630']);
+    assert.ok(meta('property', 'og:image:alt').length > 40);
+    assert.equal(meta('name', 'twitter:card'), 'summary_large_image');
+    assert.ok(existsExactCase('og-image.png'));
+
+    const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
+    assert.equal(blocks.length, 1);
+    const ld = JSON.parse(blocks[0][1]);
+    assert.equal(ld['@context'], 'https://schema.org');
+    assert.equal(ld['@type'], 'WebApplication');
+    assert.equal(ld.url, SITE);
+    assert.equal(ld.image, `${SITE}og-image.png`);
+    assert.equal(ld.license, 'https://polyformproject.org/licenses/noncommercial/1.0.0/');
+    assert.doesNotMatch(blocks[0][1], /<\//, 'nothing that could end the block early');
+  });
+
+  it('has robots.txt and sitemap.xml for the site', () => {
+    const robots = fs.readFileSync(path.join(ROOT, 'robots.txt'), 'utf8');
+    assert.match(robots, /^User-agent: \*\nAllow: \/\n/);
+    assert.match(robots, /Sitemap: https:\/\/xitas\.github\.io\/pixel-peek\/sitemap\.xml/);
+    const sitemap = fs.readFileSync(path.join(ROOT, 'sitemap.xml'), 'utf8');
+    assert.match(sitemap, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
+    assert.match(sitemap, /<loc>https:\/\/xitas\.github\.io\/pixel-peek\/<\/loc>/);
+    assert.match(sitemap, /<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/);
   });
 });

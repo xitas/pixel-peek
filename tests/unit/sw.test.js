@@ -47,6 +47,12 @@ describe('service worker: the file list', () => {
     }
     const files = Object.keys(listed());
     for (const f of ['README.md', 'LICENSE', 'package.json', 'sw.js']) assert.ok(!files.includes(f), f);
+    // Link previews, search files and the README's pictures are for others, not the app.
+    for (const f of ['og-image.png', 'robots.txt', 'sitemap.xml']) {
+      assert.ok(fs.existsSync(path.join(ROOT, f)), f);
+      assert.ok(!files.includes(f), f);
+    }
+    assert.ok(!files.some((f) => f.startsWith('media/')));
   });
 
   it('a changed file changes its hash and the cache version; line endings alone do not', () => {
