@@ -14,6 +14,15 @@ const report = (result, checks = { hidden: null, thumbnails: null }) => P.privac
 const finding = (r, id) => r.findings.find((f) => f.id === id);
 const levelOf = (r, id) => (finding(r, id) || {}).level;
 
+describe('privacy: wording', () => {
+  it('writes dates without nested parentheses', async () => {
+    const withZone = report(await jpegWith({ exif: [ascii(0x9003, '2024:05:06 07:08:09'), ascii(0x9011, '+02:00')] }));
+    assert.equal(finding(withZone, 'date').detail, 'When the photo was taken (2024-05-06 07:08:09 UTC+02:00). It can show where someone was and when.');
+    const noZone = report(await jpegWith({ exif: [ascii(0x9003, '2024:05:06 07:08:09')] }));
+    assert.equal(finding(noZone, 'date').detail, 'When the photo was taken (2024-05-06 07:08:09 in an unknown time zone). It can show where someone was and when.');
+  });
+});
+
 describe('privacy: high', () => {
   it('GPS location', async () => {
     const r = report(await analyze(I.jpeg([J.exif(I.cameraExif()), J.sof()])));
@@ -52,7 +61,7 @@ describe('privacy: medium', () => {
   it('capture date, from EXIF, GPS and XMP', async () => {
     const r = report(await analyze(I.jpeg([J.exif(I.cameraExif()), J.sof()])));
     assert.equal(levelOf(r, 'date'), 'medium');
-    assert.match(finding(r, 'date').detail, /2024-05-06 07:08:09\.123 \(UTC\+02:00\), GPS 2024-05-06 12:34:56 UTC/);
+    assert.match(finding(r, 'date').detail, /2024-05-06 07:08:09\.123 UTC\+02:00, GPS 2024-05-06 12:34:56 UTC/);
     const xmpOnly = report(await analyze(I.jpeg([J.xmp(I.xmp({ extra: '<x exif:DateTimeOriginal="2020-01-01T10:00"/>' })), J.sof()])));
     assert.match(finding(xmpOnly, 'date').detail, /2020-01-01T10:00/);
   });

@@ -69,7 +69,9 @@
     /* ---------- Medium ---------- */
     if (result.gps && !result.gps.coordinates) add('medium', 'gps-other', 'GPS data without a position', 'The file holds GPS data, such as altitude, direction or time, but no position.');
     const dates = [f.dateTaken, !f.dateTaken && f.dateDigitized, result.gps && result.gps.timestamp && `GPS ${result.gps.timestamp}`, xmpValue(result, 'exif:DateTimeOriginal'), xmpValue(result, 'photoshop:DateCreated'), iptc.dateCreated && `IPTC ${iptc.dateCreated}`];
-    if (dates.some(Boolean)) add('medium', 'date', 'Exact capture date and time', `When the photo was taken (${list(dates)}). It can show where someone was and when.`);
+    // A date's own parentheses would nest inside the finding's: "… 18:42:10 UTC+02:00", "… in an unknown time zone".
+    const plainDate = (d) => d && String(d).replace(/ \(time zone unknown\)$/, ' in an unknown time zone').replace(/ \(([^()]*)\)$/, ' $1');
+    if (dates.some(Boolean)) add('medium', 'date', 'Exact capture date and time', `When the photo was taken (${list(dates.map(plainDate))}). It can show where someone was and when.`);
     const camera = [f.make, f.model, f.lensModel, xmpValue(result, 'tiff:Make'), xmpValue(result, 'tiff:Model')];
     if (camera.some(Boolean)) add('medium', 'camera', 'Camera make and model', `The device used (${list([...new Set(camera.filter(Boolean))])}) helps tell one person's photos from another's.`);
     if (result.exif && result.exif.hasMakerNote) add('medium', 'maker-notes', 'Maker notes', "Camera-specific data that PixelPeek can't read; it often holds serial numbers and settings.");
