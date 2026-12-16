@@ -70,6 +70,7 @@
     cancelBtn: $('#cancel-btn'),
     dragOverlay: $('#drag-overlay'),
     backBtn: $('#back-to-list-btn'),
+    dropzoneBatch: $('#dropzone-batch'),
     openCleanBtn: $('#open-clean-btn'),
     expandAllBtn: $('#expand-all-btn'),
     collapseAllBtn: $('#collapse-all-btn'),
@@ -694,9 +695,24 @@
     });
   }
 
+  /** The "Inspect several files" shortcut: the start page, ready for several files. */
+  function prepareBatch() {
+    if (!els.uploadSection.hidden) clearError();
+    else reset('Ready for several images.');
+    els.dropzoneBatch.hidden = false;
+    els.browseBtn.focus();
+  }
+
   if (!MD) {
     showError('The metadata module failed to load. Make sure assets/js/metadata.js is present next to assets/js/app.js.');
     return;
   }
   init();
+  window.PixelPeekPwaView.init({
+    // Files opened with the installed app go through the same checks as an upload.
+    openFiles: (files) => handleFiles(files),
+    prepareBatch,
+    hasOpenFiles: () => !!state.file || batch.active,
+    announce,
+  });
 })();

@@ -1116,3 +1116,35 @@ main.container { flex: 1; padding-top: 40px; padding-bottom: 56px; }
 @media (max-width: 560px) {
   .menu-panel { position: fixed; left: 16px; right: 16px; top: auto; bottom: 16px; width: auto; }
 }
+
+/* ---------- Installing and updates ---------- */
+.install-btn { gap: 6px; }
+.install-note { flex-basis: 100%; order: 10; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-2); font-size: 13.5px; }
+.dropzone-batch { margin-top: 8px; font-size: 14px; font-weight: 600; color: var(--text); }
+.update-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  z-index: 90;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 10px 12px 10px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+  font-size: 14px;
+}
+.update-bar[hidden] { display: none; }
+.update-actions { display: flex; gap: 8px; }
+@media (max-width: 560px) {
+  .update-bar { left: 16px; right: 16px; width: auto; transform: none; }
+  .update-actions { flex: 1 1 100%; }
+  .update-actions .btn { flex: 1 1 0; }
+}

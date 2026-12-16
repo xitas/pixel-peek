@@ -22,6 +22,10 @@ module.exports = defineConfig({
     timezoneId: 'UTC',
     reducedMotion: 'reduce',
     trace: 'retain-on-failure',
+    // No service worker unless a test asks for one: installing it (fetching and
+    // caching every app file) would slow every http test. The offline, update
+    // and install tests allow it with test.use({ serviceWorkers: 'allow' }).
+    serviceWorkers: 'block',
   },
   projects: [
     { name: 'chromium-file', use: { browserName: 'chromium', appUrl: FILE_URL } },
