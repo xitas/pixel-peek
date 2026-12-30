@@ -18,4 +18,26 @@ function samplePng() {
 
 const payload = (name, data, mimeType = 'image/png') => ({ name, mimeType, buffer: Buffer.from(data) });
 
-module.exports = { test, expect: base.expect, samplePng, payload };
+/**
+ * Run `action` (adding a file, or a button that opens one), then wait until
+ * the results of the file named `name` are really there, with every check done.
+ *
+ * aria-busy="false" alone isn't enough: #results starts with it, and the page
+ * sets "true" only once the file is parsed. So the preview's address is noted
+ * first: every file gets a new blob: URL, set in the same step that sets
+ * aria-busy="true". The wait ends only when #results is visible, its title is
+ * `name`, the preview has a new address, and aria-busy is "false". This also
+ * holds when an earlier file, even the same one, is still shown.
+ */
+async function openResults(page, name, action, { timeout } = {}) {
+  const before = await page.locator('#preview-img').getAttribute('src');
+  await action();
+  await base.expect.poll(() => page.evaluate(([n, earlier]) => {
+    const results = document.querySelector('#results');
+    const src = document.querySelector('#preview-img').getAttribute('src');
+    return !!results && !results.hidden && results.getAttribute('aria-busy') === 'false'
+      && document.querySelector('#results-title').textContent === n && !!src && src !== earlier;
+  }, [name, before]), { message: `the results of ${name}`, timeout, intervals: [50, 100, 200] }).toBe(true);
+}
+
+module.exports = { test, expect: base.expect, samplePng, payload, openResults };

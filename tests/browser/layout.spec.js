@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 /* Foldable result cards, Expand all and Collapse all, the columns of the file list and compare, remembered after a reload, and Reset layout. */
-const { test, expect, payload } = require('./fixtures.js');
+const { test, expect, payload, openResults } = require('./fixtures.js');
 const { FILES } = require('../helpers/rich.js');
 const R = require('../helpers/real.js');
 
@@ -12,8 +12,7 @@ test.beforeAll(async () => {
 });
 
 const open = async (page) => {
-  await page.setInputFiles('#file-input', payload('beach.jpg', files.jpeg, 'image/jpeg'));
-  await expect(page.locator('#results')).toHaveAttribute('aria-busy', 'false', { timeout: 15000 });
+  await openResults(page, 'beach.jpg', () => page.setInputFiles('#file-input', payload('beach.jpg', files.jpeg, 'image/jpeg')), { timeout: 15000 });
 };
 const toggle = (page, card) => page.locator(`article[data-card="${card}"] .card-toggle`);
 const openCards = (page) => page.evaluate(() => [...document.querySelectorAll('#results article[data-card]')].filter((a) => a.dataset.open === 'true').map((a) => a.dataset.card).sort());
@@ -23,7 +22,7 @@ test('folds cards by mouse and keyboard, expands and collapses all, and remember
   await page.goto(appUrl);
   await open(page);
   // First visit: the privacy report, summary, basic information and GPS are open.
-  expect(await openCards(page)).toEqual(['basic', 'gps', 'privacy', 'summary']);
+  await expect.poll(() => openCards(page)).toEqual(['basic', 'gps', 'privacy', 'summary']);
   await expect(toggle(page, 'exif')).toHaveAttribute('aria-expanded', 'false');
   await expect(page.locator('article[data-card="exif"] .card-hint')).toHaveText('EXIF · 58 tags');
   await expect(page.locator('article[data-card="exif"] .card-body')).toBeHidden();
@@ -41,24 +40,24 @@ test('folds cards by mouse and keyboard, expands and collapses all, and remember
   await toggle(page, 'camera').focus();
   await page.keyboard.press('Space');
   await expect(toggle(page, 'camera')).toHaveAttribute('aria-expanded', 'true');
-  expect(await openCards(page)).toEqual(['basic', 'camera', 'exif', 'privacy', 'summary']);
+  await expect.poll(() => openCards(page)).toEqual(['basic', 'camera', 'exif', 'privacy', 'summary']);
   expect(await page.evaluate(() => localStorage.getItem('pixel-peek.cards'))).toBe('{"open":["privacy","summary","basic","exif","camera"]}');
 
   // The next file, and a reload, open with the same cards.
   await page.reload();
   await open(page);
-  expect(await openCards(page)).toEqual(['basic', 'camera', 'exif', 'privacy', 'summary']);
+  await expect.poll(() => openCards(page)).toEqual(['basic', 'camera', 'exif', 'privacy', 'summary']);
 
   await page.getByRole('button', { name: 'Collapse all' }).click();
-  expect(await openCards(page)).toEqual([]);
+  await expect.poll(() => openCards(page)).toEqual([]);
   await expect(page.locator('#privacy-list')).toBeHidden();
   await page.getByRole('button', { name: 'Expand all' }).click();
-  expect(await openCards(page)).toEqual(ALL);
+  await expect.poll(() => openCards(page)).toEqual(ALL);
 
   // Reset layout: the defaults again, and nothing stored for them; its tooltip says what it resets.
   await expect(page.getByRole('button', { name: 'Reset layout' })).toHaveAttribute('title', 'Resets the cards and columns');
   await page.getByRole('button', { name: 'Reset layout' }).click();
-  expect(await openCards(page)).toEqual(['basic', 'gps', 'privacy', 'summary']);
+  await expect.poll(() => openCards(page)).toEqual(['basic', 'gps', 'privacy', 'summary']);
   expect(await page.evaluate(() => localStorage.getItem('pixel-peek.cards'))).toBeNull();
   // Storage holds settings only.
   expect((await page.evaluate(() => Object.keys(localStorage))).every((k) => ['pixel-peek.theme', 'pixel-peek.clean-options', 'pixel-peek.cards', 'pixel-peek.columns'].includes(k))).toBe(true);

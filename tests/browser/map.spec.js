@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 /* The offline GPS map: drawn from the bundled data, zoomed by keyboard and mouse, and never online. */
-const { test, expect, payload } = require('./fixtures.js');
+const { test, expect, payload, openResults } = require('./fixtures.js');
 const { FILES } = require('../helpers/rich.js');
 
 test('draws the map offline, zooms by keyboard and mouse, and never contacts a server', async ({ page, appUrl, context }) => {
@@ -28,7 +28,8 @@ test('draws the map offline, zooms by keyboard and mouse, and never contacts a s
   await expect(page.locator('#card-gps')).toContainText('47.508333, -35.254167');
   await expect(page.locator('#privacy-list .finding').filter({ hasText: 'GPS location' }).locator('.level')).toHaveText('High');
 
-  await page.setInputFiles('#file-input', payload('beach.jpg', await FILES.jpeg(), 'image/jpeg'));
+  const beach = await FILES.jpeg();
+  await openResults(page, 'beach.jpg', () => page.setInputFiles('#file-input', payload('beach.jpg', beach, 'image/jpeg')), { timeout: 15000 });
   const map = page.locator('#card-gps .gps-map');
   await expect(map).toHaveAttribute('data-state', 'ready');
   await expect(map.locator('.map-place')).toHaveText('In France, by the offline map.');
@@ -64,7 +65,6 @@ test('draws the map offline, zooms by keyboard and mouse, and never contacts a s
   // Copying: three formats.
   await expect(map.getByRole('button', { name: /^Copy/ })).toHaveText(['Copy decimal', 'Copy degrees, minutes, seconds', 'Copy geo: link']);
 
-  await expect(page.locator('#results')).toHaveAttribute('aria-busy', 'false', { timeout: 15000 });
   expect(popups).toEqual([]);
   expect(outside).toEqual([]);
   // The Content-Security-Policy is unchanged.
