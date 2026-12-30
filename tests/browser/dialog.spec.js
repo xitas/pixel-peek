@@ -2,7 +2,7 @@
 'use strict';
 /* The Remove metadata dialog: presets, Customize, the live preview, cleaning, the result, the keyboard and remembering. */
 const fs = require('node:fs');
-const { test, expect, payload } = require('./fixtures.js');
+const { test, expect, payload, openResults } = require('./fixtures.js');
 const { FILES } = require('../helpers/rich.js');
 const R = require('../helpers/real.js');
 const MD = require('../helpers/load.js').metadata();
@@ -19,9 +19,7 @@ test.beforeEach(async ({ page, appUrl }) => {
 });
 
 const open = async (page, name = 'beach.jpg', data = files.jpeg, mime = 'image/jpeg') => {
-  await page.setInputFiles('#file-input', payload(name, data, mime));
-  await expect(page.locator('#results-title')).toHaveText(name);
-  await expect(page.locator('#results')).toHaveAttribute('aria-busy', 'false', { timeout: 15000 });
+  await openResults(page, name, () => page.setInputFiles('#file-input', payload(name, data, mime)), { timeout: 15000 });
 };
 const dialog = (page) => page.getByRole('dialog', { name: 'Remove metadata' });
 const radio = (page, name) => dialog(page).getByRole('radio', { name: new RegExp(`^${name}`) });
@@ -64,10 +62,8 @@ test('a preset, Customize and the live preview; download, the result, and the cl
   expect(again.suggestedFilename()).toBe('beach-clean.jpg');
 
   // View report of the cleaned file: the dialog closes and the cleaned file is shown.
-  await d.getByRole('button', { name: 'View report of the cleaned file' }).click();
+  await openResults(page, 'beach-clean.jpg', () => d.getByRole('button', { name: 'View report of the cleaned file' }).click(), { timeout: 15000 });
   await expect(d).toBeHidden();
-  await expect(page.locator('#results-title')).toHaveText('beach-clean.jpg');
-  await expect(page.locator('#results')).toHaveAttribute('aria-busy', 'false', { timeout: 15000 });
   await expect(page.locator('#privacy-list')).not.toContainText('GPS location');
   await expect(page.locator('#privacy-list')).toContainText('Camera and lens serial numbers');
 });

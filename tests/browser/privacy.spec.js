@@ -2,7 +2,7 @@
 'use strict';
 /* The privacy report, hidden data, and removing metadata, in a real page. */
 const fs = require('node:fs');
-const { test, expect, payload } = require('./fixtures.js');
+const { test, expect, payload, openResults } = require('./fixtures.js');
 const { FILES } = require('../helpers/rich.js');
 const R = require('../helpers/real.js');
 const MD = require('../helpers/load.js').metadata();
@@ -22,9 +22,7 @@ test.beforeEach(async ({ page, appUrl }) => {
 
 /** Open a file and wait for every check, including the hidden data. */
 const open = async (page, name, data, mime = 'image/jpeg') => {
-  await page.setInputFiles('#file-input', payload(name, data, mime));
-  await expect(page.locator('#results-title')).toHaveText(name);
-  await expect(page.locator('#results')).toHaveAttribute('aria-busy', 'false', { timeout: 15000 });
+  await openResults(page, name, () => page.setInputFiles('#file-input', payload(name, data, mime)), { timeout: 15000 });
 };
 
 const finding = (page, title) => page.locator('#privacy-list .finding').filter({ hasText: title });

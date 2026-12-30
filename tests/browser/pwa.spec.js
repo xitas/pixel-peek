@@ -13,7 +13,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { test, expect, payload } = require('./fixtures.js');
+const { test, expect, payload, openResults } = require('./fixtures.js');
 const { FILES } = require('../helpers/rich.js');
 const R = require('../helpers/real.js');
 const I = require('../helpers/images.js');
@@ -92,8 +92,7 @@ test.describe('over the local server', () => {
     await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveAttribute('content', CSP);
 
     // One file: read in the worker, the map, Remove metadata, the export.
-    await page.setInputFiles('#file-input', payload('beach.jpg', data.jpeg, 'image/jpeg'));
-    await expect(page.locator('#results')).toHaveAttribute('aria-busy', 'false', { timeout: 15000 });
+    await openResults(page, 'beach.jpg', () => page.setInputFiles('#file-input', payload('beach.jpg', data.jpeg, 'image/jpeg')), { timeout: 15000 });
     await expect(page.locator('#results')).toHaveAttribute('data-parsed-in', 'worker');
     await expect(page.locator('#card-gps .map-place')).toHaveText('In France, by the offline map.');
     await page.click('#open-clean-btn');
@@ -147,8 +146,7 @@ test.describe('over the local server', () => {
       const oldCache = (await cached(page)).names;
       // Settings: the theme and the clean options, stored already.
       await page.getByRole('radio', { name: 'Dark' }).check();
-      await page.setInputFiles('#file-input', payload('beach.jpg', data.jpeg, 'image/jpeg'));
-      await expect(page.locator('#results')).toHaveAttribute('aria-busy', 'false', { timeout: 15000 });
+      await openResults(page, 'beach.jpg', () => page.setInputFiles('#file-input', payload('beach.jpg', data.jpeg, 'image/jpeg')), { timeout: 15000 });
       await page.evaluate(() => { /** @type {any} */ (window).__sameDocument = true; });
 
       fs.appendFileSync(path.join(dir, 'assets/js/pwa.js'), '\n// a new version\n');
@@ -298,8 +296,7 @@ test('from file:// there is no service worker, no manifest, no Install app and n
   test.skip(!appUrl.startsWith('file:'), 'file:// only');
   const { errors, external } = watch(page, 'null');
   await page.goto(appUrl);
-  await page.setInputFiles('#file-input', payload('beach.jpg', data.jpeg, 'image/jpeg'));
-  await expect(page.locator('#results')).toHaveAttribute('aria-busy', 'false', { timeout: 15000 });
+  await openResults(page, 'beach.jpg', () => page.setInputFiles('#file-input', payload('beach.jpg', data.jpeg, 'image/jpeg')), { timeout: 15000 });
   await expect(page.locator('link[rel="manifest"]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Install app' })).toBeHidden();
   // From file:// Chrome won't even list registrations: there are none.

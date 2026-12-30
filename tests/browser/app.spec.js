@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 const fs = require('node:fs');
-const { test, expect, samplePng, payload } = require('./fixtures.js');
+const { test, expect, samplePng, payload, openResults } = require('./fixtures.js');
 const I = require('../helpers/images.js');
 
 /** @type {string[]} */
@@ -22,7 +22,7 @@ test.afterEach(() => {
 });
 
 test('inspects an uploaded image, previews it and exports JSON', async ({ page }) => {
-  await page.setInputFiles('#file-input', payload('holiday.png', samplePng()));
+  await openResults(page, 'holiday.png', () => page.setInputFiles('#file-input', payload('holiday.png', samplePng())));
 
   await expect(page.locator('#results')).toBeVisible();
   await expect(page.locator('#upload-section')).toBeHidden();
@@ -31,7 +31,6 @@ test('inspects an uploaded image, previews it and exports JSON', async ({ page }
 
   // Preview decoded and sampled with the canvas.
   await expect(page.locator('#preview-img')).toHaveJSProperty('naturalWidth', 12);
-  await expect(page.locator('#results')).toHaveAttribute('aria-busy', 'false');
   await expect(page.locator('#card-encoding')).toContainText('Pixel analysis');
 
   for (const id of ['#card-basic', '#card-exif', '#card-camera', '#card-gps', '#card-xmp', '#card-text']) {
