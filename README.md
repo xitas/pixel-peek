@@ -165,7 +165,7 @@ assets/js/                     Plain scripts, loaded in this order; each defines
   tiff.js                      PixelPeekTiff      TIFF/IFD reader with entry, array and page limits
   exif.js                      PixelPeekExif      EXIF and GPS tags, enums, formatting, interpretation
   icc.js                       PixelPeekIcc       ICC color profile header and description
-  xmp.js                       PixelPeekXmp       Selected XMP fields
+  xmp.js                       PixelPeekXmp       Selected XMP fields and the XMP GPS position
   iptc.js                      PixelPeekIptc      IPTC fields and the Photoshop resources that carry them
   isobmff.js                   PixelPeekIsobmff   HEIF boxes and items, with depth, count and size limits
   formats/jpeg.js              PixelPeekJpeg      JPEG markers, quality, JFIF, EXIF, XMP, ICC, comments

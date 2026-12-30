@@ -14,9 +14,9 @@
 (function pixelPeekMetadata(global) {
   'use strict';
 
-  const { ascii, fmtInt, MAX_TEXT_ENTRIES } = global.PixelPeekBytes || require('./bytes.js');
-  const { interpretExif, interpretGps } = global.PixelPeekExif || require('./exif.js');
-  const { parseXmp } = global.PixelPeekXmp || require('./xmp.js');
+  const { ascii, fmtInt, round, MAX_TEXT_ENTRIES } = global.PixelPeekBytes || require('./bytes.js');
+  const { interpretExif, interpretGps, formatDms } = global.PixelPeekExif || require('./exif.js');
+  const { parseXmp, xmpPosition } = global.PixelPeekXmp || require('./xmp.js');
   const { getTag } = global.PixelPeekTiff || require('./tiff.js');
   const { parseIptc, iptcInResources } = global.PixelPeekIptc || require('./iptc.js');
   const { parse: parseJpeg } = global.PixelPeekJpeg || require('./formats/jpeg.js');
@@ -189,6 +189,18 @@
         out.xmp = parseXmp(out.xmpString);
         if (out.xmp.thumbnail) out.thumbnails.push({ source: 'XMP', bytes: out.xmp.thumbnail });
         delete out.xmp.thumbnail;
+        // Some programs write the location only in XMP. The camera's own EXIF position comes first.
+        const position = xmpPosition(out.xmpString);
+        if (position && !(out.gps && out.gps.coordinates)) {
+          const { latitude, longitude } = position;
+          out.gps = Object.assign({}, out.gps, {
+            latitude: round(latitude, 6),
+            longitude: round(longitude, 6),
+            latitudeDms: formatDms(latitude, 'N', 'S'),
+            longitudeDms: formatDms(longitude, 'E', 'W'),
+            coordinates: `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`,
+          });
+        }
       } catch (err) {
         out.xmp = { size: out.xmpString.length, fields: [] };
       }
