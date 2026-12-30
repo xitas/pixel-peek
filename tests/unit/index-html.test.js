@@ -88,6 +88,13 @@ describe('index.html', () => {
     assert.doesNotMatch(blocks[0][1], /<\//, 'nothing that could end the block early');
   });
 
+  it('has a social preview for the repository: a 1280 × 640 PNG below 1 MB', () => {
+    const png = fs.readFileSync(path.join(ROOT, 'media/social-preview.png'));
+    assert.equal(png.toString('latin1', 1, 4), 'PNG');
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1280, 640]);
+    assert.ok(png.length < 1024 * 1024, `${png.length} bytes`);
+  });
+
   it('has robots.txt and sitemap.xml for the site', () => {
     // Git may check text files out with CRLF line ends on Windows.
     const robots = fs.readFileSync(path.join(ROOT, 'robots.txt'), 'utf8').replace(/\r\n/g, '\n');

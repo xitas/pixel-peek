@@ -138,7 +138,7 @@ npx playwright install chromium firefox
 | `npm run build-sw` | Write the service worker's file list and hashes into `sw.js` |
 | `npm run icons` | Make the app icons and favicons |
 | `npm run og-image` | Make the link preview picture (`og-image.png`) |
-| `npm run readme-media` | Make the README's pictures (`media/`) |
+| `npm run readme-media` | Make the README's pictures and the repository's social preview (`media/`) |
 
 Test images are generated at test time; no image files are committed for the tests.
 
@@ -208,7 +208,7 @@ manifest.webmanifest           App manifest: names, icons, file handlers and the
 assets/icons/                  App icons and favicons, made by tools/make-icons.js
 og-image.png, robots.txt,      Link preview picture and search files (not kept by the service worker)
   sitemap.xml
-media/                         The README's pictures (not kept by the service worker)
+media/                         The README's pictures and the social preview (not kept by the service worker)
 tools/                         Local test server, the golden before/after check, build-world.js (map data), build-sw.js,
                                make-icons.js, make-og-image.js, make-readme-media.js and sample-image.js (the made-up sample photo)
 ```

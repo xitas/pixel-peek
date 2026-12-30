@@ -48,7 +48,7 @@ describe('service worker: the file list', () => {
     const files = Object.keys(listed());
     for (const f of ['README.md', 'LICENSE', 'package.json', 'sw.js']) assert.ok(!files.includes(f), f);
     // Link previews, search files and the README's pictures are for others, not the app.
-    for (const f of ['og-image.png', 'robots.txt', 'sitemap.xml']) {
+    for (const f of ['og-image.png', 'robots.txt', 'sitemap.xml', 'media/social-preview.png']) {
       assert.ok(fs.existsSync(path.join(ROOT, f)), f);
       assert.ok(!files.includes(f), f);
     }
