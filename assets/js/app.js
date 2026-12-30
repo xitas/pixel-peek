@@ -371,10 +371,29 @@
   /** Hidden data and thumbnail comparisons: in the worker, or on the page's thread. */
   async function checkHidden(file, result) {
     const inWorker = await analyzer.hidden(file, result.thumbnails);
-    if (inWorker) return inWorker;
-    const hidden = await window.PixelPeekHidden.scanHidden(file);
-    const canCompare = result.thumbnails.length && Pixels.canSampleBlob(window);
-    return { hidden, thumbnails: canCompare ? await Pixels.compareThumbnails(window, file, result.thumbnails) : null };
+    const hidden = inWorker ? inWorker.hidden : await window.PixelPeekHidden.scanHidden(file);
+    let thumbnails = inWorker ? inWorker.thumbnails : null;
+    // A worker without a canvas (Safari before 16.4) can't compare them, so the page does.
+    const scope = !thumbnails && result.thumbnails.length ? pageScope() : null;
+    if (scope) thumbnails = await Pixels.compareThumbnails(scope, file, result.thumbnails);
+    return { hidden, thumbnails };
+  }
+
+  /**
+   * What the page decodes and samples images with: its OffscreenCanvas, or a
+   * canvas element in browsers without one (Safari before 16.4). Null if neither works.
+   */
+  function pageScope() {
+    if (Pixels.canSampleBlob(window)) return window;
+    if (typeof window.createImageBitmap !== 'function') return null;
+    function PageCanvas(width, height) {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      canvas.convertToBlob = ({ type } = {}) => new Promise((resolve) => canvas.toBlob(resolve, type));
+      return canvas;
+    }
+    return { Blob: window.Blob, createImageBitmap: (...args) => window.createImageBitmap(...args), OffscreenCanvas: PageCanvas };
   }
 
   function releaseThumbnails() {

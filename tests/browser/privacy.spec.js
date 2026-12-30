@@ -51,6 +51,21 @@ test('reports what a file reveals, with the thumbnail warning and hidden data', 
   await expect(hidden).toContainText('APP4 (Meta)');
 });
 
+test('without a canvas in workers, as in Safari before 16.4, thumbnails are still compared', async ({ page, appUrl }) => {
+  // Neither the page nor its workers have OffscreenCanvas there.
+  await page.addInitScript(() => {
+    delete window.OffscreenCanvas;
+    const create = URL.createObjectURL;
+    URL.createObjectURL = (obj) => create(obj instanceof Blob && obj.type === 'text/javascript' ? new Blob(['delete self.OffscreenCanvas;\n', obj], { type: obj.type }) : obj);
+  });
+  await page.goto(appUrl);
+  expect(await page.evaluate(() => typeof OffscreenCanvas)).toBe('undefined');
+  await open(page, 'beach.jpg', files.jpeg);
+  await expect(page.locator('#results')).toHaveAttribute('data-parsed-in', 'worker');
+  await expect(finding(page, 'Embedded thumbnail differs').locator('.level')).toHaveText('High');
+  await expect(page.locator('#card-hidden .thumb-differs')).toHaveCount(3);
+});
+
 test('HEIC and AVIF are read and reported, and say they cannot be cleaned yet', async ({ page }) => {
   await open(page, 'photo.avif', files.avif, 'image/avif');
   await expect(page.locator('#preview-img')).toBeVisible();
