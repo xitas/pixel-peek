@@ -89,7 +89,8 @@ describe('index.html', () => {
   });
 
   it('has robots.txt and sitemap.xml for the site', () => {
-    const robots = fs.readFileSync(path.join(ROOT, 'robots.txt'), 'utf8');
+    // Git may check text files out with CRLF line ends on Windows.
+    const robots = fs.readFileSync(path.join(ROOT, 'robots.txt'), 'utf8').replace(/\r\n/g, '\n');
     assert.match(robots, /^User-agent: \*\nAllow: \/\n/);
     assert.match(robots, /Sitemap: https:\/\/xitas\.github\.io\/pixel-peek\/sitemap\.xml/);
     const sitemap = fs.readFileSync(path.join(ROOT, 'sitemap.xml'), 'utf8');
