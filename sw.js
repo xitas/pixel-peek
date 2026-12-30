@@ -21,7 +21,7 @@
 'use strict';
 
 // <files> written by tools/build-sw.js; do not edit by hand
-var VERSION = "c8f7568ea80c";
+var VERSION = "a5d6b27c4b9e";
 var FILES = {
   "index.html": "85dd119ba6d4aa72",
   "manifest.webmanifest": "cd3a6d4f8b4b0a47",
@@ -52,7 +52,7 @@ var FILES = {
   "assets/js/iptc.js": "f1763a6835e64e0b",
   "assets/js/isobmff.js": "a91f714eaf906be5",
   "assets/js/map.js": "2103a19c636bb3f2",
-  "assets/js/metadata.js": "2f1861f412d691c6",
+  "assets/js/metadata.js": "c1e53675e348ccf0",
   "assets/js/pixels.js": "594dd15f427544a0",
   "assets/js/privacy.js": "b6b5a2075f545c60",
   "assets/js/pwa-view.js": "4fb291307766759d",
@@ -63,7 +63,7 @@ var FILES = {
   "assets/js/tiff.js": "7847b3c6ae35c07f",
   "assets/js/view.js": "a9feb88b7b036c01",
   "assets/js/worker.js": "3416529f0863d4fc",
-  "assets/js/xmp.js": "aa6056cc8d879694",
+  "assets/js/xmp.js": "cf75ed10be1b1c70",
   "assets/js/zip.js": "46e735984310bdd0",
   "assets/data/world.js": "cef0b323e56a41ca",
   "assets/img/logo.svg": "54b271ecc28e91b9",

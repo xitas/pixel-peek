@@ -20,6 +20,14 @@ test('draws the map offline, zooms by keyboard and mouse, and never contacts a s
   await expect(page.locator('#results-title')).toHaveText('plain.png');
   expect(await page.evaluate(() => 'PixelPeekWorld' in window)).toBe(false);
 
+  // A location only in XMP, in the open Atlantic: on the map, and High in the report.
+  const I = require('../helpers/images.js');
+  const xmpOnly = I.png({ before: [I.P.itxt('XML:com.adobe.xmp', I.xmp({ extra: '<exif:GPSLatitude>47,30.5N</exif:GPSLatitude><exif:GPSLongitude>35,15.25W</exif:GPSLongitude>' }))] });
+  await page.setInputFiles('#file-input', payload('at-sea.png', xmpOnly));
+  await expect(page.locator('#card-gps .gps-map')).toHaveAttribute('data-state', 'ready');
+  await expect(page.locator('#card-gps')).toContainText('47.508333, -35.254167');
+  await expect(page.locator('#privacy-list .finding').filter({ hasText: 'GPS location' }).locator('.level')).toHaveText('High');
+
   await page.setInputFiles('#file-input', payload('beach.jpg', await FILES.jpeg(), 'image/jpeg'));
   const map = page.locator('#card-gps .gps-map');
   await expect(map).toHaveAttribute('data-state', 'ready');

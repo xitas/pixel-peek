@@ -166,6 +166,29 @@
     return { events, photoshopHistory: !!photoshop, ids };
   }
 
+  /** "48,51.5N" or "48,51,30N" (XMP's form for GPS) as signed degrees, or null. */
+  function degrees(text, letters, limit) {
+    if (!text || text.length > 64) return null;
+    const m = /^\s*(\d{1,3}),(\d{1,2}(?:\.\d+)?)(?:,(\d{1,2}(?:\.\d+)?))?\s*([NSEW])\s*$/i.exec(text || '');
+    if (!m) return null;
+    const at = letters.indexOf(m[4].toUpperCase());
+    const value = Number(m[1]) + Number(m[2]) / 60 + Number(m[3] || 0) / 3600;
+    if (at < 0 || value > limit) return null;
+    return at ? -value : value;
+  }
+
+  /** The position in exif:GPSLatitude and exif:GPSLongitude, as { latitude, longitude }, or null. */
+  function xmpPosition(xml) {
+    const read = (name, letters, limit) => {
+      const attribute = findAttribute(xml, name);
+      const element = attribute === null ? findElement(xml, name) : null;
+      return degrees(attribute !== null ? attribute : element && element.content, letters, limit);
+    };
+    const latitude = read('exif:GPSLatitude', 'NS', 90);
+    const longitude = read('exif:GPSLongitude', 'EW', 180);
+    return latitude === null || longitude === null ? null : { latitude, longitude };
+  }
+
   function parseXmp(xml) {
     const result = { size: utf8Length(xml), fields: [], history: xmpHistory(xml), thumbnail: xmpThumbnail(xml) };
     for (const [prop, label] of XMP_PROPS) {
@@ -178,7 +201,7 @@
   }
 
   const api = {
-    XMP_PROPS, DOCUMENT_IDS, MAX_THUMBNAIL_BYTES, decodeEntities, findAttribute, findElement, listItems, xmpThumbnail, xmpHistory, parseXmp,
+    XMP_PROPS, DOCUMENT_IDS, MAX_THUMBNAIL_BYTES, decodeEntities, findAttribute, findElement, listItems, xmpThumbnail, xmpHistory, xmpPosition, parseXmp,
   };
 
   // A worker can't load script files from file://, so it is built from this source (see worker.js).
