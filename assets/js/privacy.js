@@ -106,7 +106,10 @@
     const same = (checks.thumbnails || []).filter((t) => t.same === true);
     if (result.thumbnails && result.thumbnails.length && !changed.length) {
       const sources = list(result.thumbnails.map((t) => `${t.source} thumbnail`));
-      add('info', 'thumbnails', 'Embedded thumbnail', same.length === result.thumbnails.length ? `${sources}: it shows the same picture as the image.` : `${sources}: a small copy of the image.`);
+      // Once the checks have run, a thumbnail that wasn't compared may still show something else.
+      const detail = same.length === result.thumbnails.length ? 'it shows the same picture as the image.'
+        : checks.thumbnails === undefined ? 'a small copy of the image.' : "it couldn't be compared with the image, so it may show a different picture.";
+      add('info', 'thumbnails', 'Embedded thumbnail', `${sources}: ${detail}`);
     }
     if (result.icc) add('info', 'color-profile', 'Color profile', `${result.icc.description || 'An embedded profile'}: how colors are shown. It says nothing about you.`);
     if (result.width && result.height) add('info', 'dimensions', 'Dimensions', `${result.width} × ${result.height} pixels.`);

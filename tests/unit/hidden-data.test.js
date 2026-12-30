@@ -193,7 +193,7 @@ describe('HEIC and AVIF', () => {
     const report = P2.privacyReport(r, { hidden: await scan(HF.cameraHeic()), thumbnails: [{ source: 'HEIC', same: null, score: null }] });
     const find = (id) => report.findings.find((f) => f.id === id);
     assert.equal(find('extra-images').detail, 'The file holds more images than the one shown (Depth map, 128 × 128, 24 bytes).');
-    assert.equal(find('thumbnails').detail, 'HEIC thumbnail: a small copy of the image.');
+    assert.equal(find('thumbnails').detail, "HEIC thumbnail: it couldn't be compared with the image, so it may show a different picture.");
     assert.equal(find('location').level, 'high');
     assert.equal(find('technical').detail, "HEIC details such as compression and color depth. They're needed to show the image.");
   });

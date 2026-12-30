@@ -53,7 +53,10 @@ describe('privacy: high', () => {
     const same = report(result, { hidden: null, thumbnails: [{ source: 'EXIF', same: true, score: 0.9 }] });
     assert.deepEqual([levelOf(same, 'thumbnails'), finding(same, 'thumbnails').detail], ['info', 'EXIF thumbnail: it shows the same picture as the image.']);
     const unchecked = report(result, { hidden: null, thumbnails: [{ source: 'EXIF', same: null, score: null }] });
-    assert.equal(finding(unchecked, 'thumbnails').detail, 'EXIF thumbnail: a small copy of the image.');
+    assert.equal(finding(unchecked, 'thumbnails').detail, "EXIF thumbnail: it couldn't be compared with the image, so it may show a different picture.");
+    const uncompared = report(result, { hidden: null, thumbnails: null });
+    assert.equal(finding(uncompared, 'thumbnails').detail, "EXIF thumbnail: it couldn't be compared with the image, so it may show a different picture.", 'the browser could not compare at all');
+    assert.equal(finding(report(result, {}), 'thumbnails').detail, 'EXIF thumbnail: a small copy of the image.', 'while the checks run');
   });
 });
 
