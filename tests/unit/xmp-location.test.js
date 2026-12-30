@@ -110,3 +110,39 @@ describe('xmp location: reading', () => {
     assert.ok(C.previewRemoval(result, C.optionsFor('location')).items.includes('GPS location'), 'the Remove metadata dialog names it');
   });
 });
+
+describe('xmp location: removing it', () => {
+  const PRESETS = Object.keys(C.PRESETS).filter((p) => C.PRESETS[p].keys.includes('location'));
+
+  it('every preset that removes the location is tested', () => {
+    assert.deepEqual(PRESETS, ['location', 'personal', 'everything']);
+  });
+
+  it('removes extended XMP in a JPEG, which may hold a location too', async () => {
+    const extended = I.jpegSeg(0xe1, I.concat('http://ns.adobe.com/xmp/extension/\0', '0123456789ABCDEF0123456789ABCDEF', I.be32(60), I.be32(0), '<x exif:GPSLatitude="47,30.5N" exif:GPSLongitude="35,15.25W"/>'));
+    const original = I.injectJpeg(R.u8(await R.encode.jpeg(32, 24)), [J.xmp(gpsXmp()), extended]);
+    for (const preset of PRESETS) {
+      const { bytes } = await C.cleanFile(original, C.optionsFor(preset));
+      assert.doesNotMatch(Buffer.from(bytes).toString('latin1'), /GPSLatitude|GPSLongitude|xmp\/extension/, preset);
+    }
+  });
+
+  for (const kind of Object.keys(FILES)) {
+    for (const preset of PRESETS) {
+      it(`${preset} removes it from a ${kind.toUpperCase()} file, read back to prove it`, async () => {
+        const original = await FILES[kind]();
+        const { bytes } = await C.cleanFile(original, C.optionsFor(preset));
+        const text = Buffer.from(bytes).toString('latin1');
+        assert.doesNotMatch(text, /GPSLatitude|GPSLongitude|GPSAltitude|47,30\.5N|35,15\.25W/);
+        const after = await analyze(bytes);
+        assert.equal(after.gps, null);
+        assert.ok(!P.privacyReport(after, { hidden: null, thumbnails: null }).findings.some((f) => f.id === 'location'));
+        // The rest of the XMP stays unless the preset removes all of it.
+        if (preset === 'location') assert.equal(after.xmp.fields.find((f) => f.key === 'dc:creator').value, 'Ada Example');
+        const [a, b] = [await R.decode(original), await R.decode(bytes)];
+        assert.equal(a.pages, b.pages);
+        assert.ok(a.data.equals(b.data), 'the same pixels');
+      });
+    }
+  }
+});
