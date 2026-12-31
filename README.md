@@ -6,6 +6,8 @@
 
 <p align="center">See what your photos reveal – GPS location, camera, dates, names, hidden thumbnails – and remove it, entirely in your browser.</p>
 
+<p align="center"><strong>PixelPeek is now also the Inspect tool in <a href="https://xitas.github.io/pixelstudio/#inspect">PixelStudio</a></strong>, beside Convert, Compress and Resize &amp; Crop. PixelPeek stays online and keeps working; new features come to PixelStudio, and PixelPeek gets only important fixes.</p>
+
 <p align="center">
   <a href="https://xitas.github.io/pixel-peek/"><strong>Try it live</strong></a>
 </p>
