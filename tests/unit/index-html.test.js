@@ -19,7 +19,18 @@ function existsExactCase(rel) {
   return true;
 }
 
+// The one link to another site: PixelStudio, in the footer, opened by the user in a new tab.
+const PIXELSTUDIO_LINK = /<a href="https:\/\/xitas\.github\.io\/pixelstudio\/#inspect" target="_blank" rel="noopener noreferrer">/;
+
 describe('index.html', () => {
+  it('mentions PixelStudio in one quiet footer line, a plain link to a new tab', () => {
+    assert.equal(html.match(new RegExp(PIXELSTUDIO_LINK.source, 'g')).length, 1);
+    const footer = html.slice(html.indexOf('<footer class="site-footer">'), html.indexOf('</footer>', html.indexOf('<footer class="site-footer">')));
+    assert.match(footer, PIXELSTUDIO_LINK);
+    assert.match(footer, /<p class="footer-note">PixelPeek is also the Inspect tool in <a [^>]+>PixelStudio<span class="visually-hidden"> \(opens in a new tab\)<\/span><\/a>/);
+    assert.equal((html.match(/pixelstudio/gi) || []).length, 2, 'only its address and its name, nowhere else on the page');
+  });
+
   it('stores only settings, under the pixel-peek. prefix: the theme here, the rest through settings.js', () => {
     const js = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? js(path.join(dir, e.name)) : [[e.name, fs.readFileSync(path.join(dir, e.name), 'utf8')]]));
     for (const [name, source] of js(path.join(ROOT, 'assets', 'js'))) {
@@ -40,8 +51,9 @@ describe('index.html', () => {
     assert.match(html, /<meta name="referrer" content="no-referrer">/);
   });
 
-  it('references only relative, existing, case-correct local files (the canonical address aside)', () => {
-    const refs = [...html.replace(/<link rel="canonical" href="https:\/\/xitas\.github\.io\/pixel-peek\/">/, '').matchAll(/\s(?:src|href)="([^"#]+)"/g)].map((m) => m[1]);
+  it('references only relative, existing, case-correct local files (the canonical address and the PixelStudio link aside)', () => {
+    const outside = html.replace(/<link rel="canonical" href="https:\/\/xitas\.github\.io\/pixel-peek\/">/, '').replace(PIXELSTUDIO_LINK, '');
+    const refs = [...outside.matchAll(/\s(?:src|href)="([^"#]+)"/g)].map((m) => m[1]);
     assert.ok(refs.length >= 4);
     for (const ref of refs) {
       assert.doesNotMatch(ref, /^(?:[a-z]+:|\/)/i, `${ref} must be relative`);

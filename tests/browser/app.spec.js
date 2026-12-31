@@ -125,6 +125,27 @@ test('fits a 390 px phone screen without horizontal scrolling', async ({ page })
   expect(await overflow()).toBe(0);
 });
 
+test('fits 320 px, with the PixelStudio line in the footer, and asks no other site for anything', async ({ page, appUrl }) => {
+  const outside = [];
+  page.on('request', (r) => {
+    if (!/^(file|blob|data):/.test(r.url()) && new URL(r.url()).origin !== new URL(appUrl).origin) outside.push(r.url());
+  });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.reload();
+  const note = page.locator('.footer-note');
+  await note.scrollIntoViewIfNeeded();
+  await expect(note).toBeVisible();
+  const link = note.getByRole('link', { name: 'PixelStudio (opens in a new tab)' });
+  await expect(link).toHaveAttribute('href', 'https://xitas.github.io/pixelstudio/#inspect');
+  await expect(link).toHaveAttribute('target', '_blank');
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  const box = await note.boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(320);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  expect(outside).toEqual([]);
+});
+
 test('words a single tag correctly and does not call plain TIFF tags EXIF', async ({ page }) => {
   const software = { tag: 0x0131, type: I.T.ASCII, value: 'App' };
   await page.setInputFiles('#file-input', payload('one.png', I.png({ before: [I.P.exif(I.tiff({ ifd0: [software] }))] })));

@@ -789,6 +789,9 @@ main.container { flex: 1; padding-top: 40px; padding-bottom: 56px; }
   color: var(--text-3);
   font-size: 13px;
 }
+.footer-note { flex-basis: 100%; }
+.footer-note a { color: var(--text-2); text-underline-offset: 2px; }
+.footer-note a:hover { color: var(--text); }
 
 /* ---------- Overlays ---------- */
 .drag-overlay {
