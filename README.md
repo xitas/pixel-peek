@@ -87,6 +87,7 @@ The pictures use a made-up sample photo with made-up metadata: a fake camera, a 
 - **The map is coarse.** Country shapes are Natural Earth's 1:110m, with 1:10m shapes only for small countries, so coastlines and borders can be kilometres off; points near them get "Near …" or "Not inside a country shape" instead of a guess.
 - **HEIC previews** need Safari; other browsers still read the metadata.
 - **Hidden data checks** look for common places; data hidden in other ways (for example inside the pixels) isn't found.
+- **Opened from disk in Chrome**, the page may sometimes forget its settings (theme, open cards, columns, Remove metadata choice) after a reload; over the web it keeps them.
 
 ## Keyboard shortcuts
 
